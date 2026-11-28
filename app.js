@@ -3183,7 +3183,7 @@
       <div class="ios-segments" aria-label="Тип операции">${OPERATION_MODES.map(([mode, label]) => `<button type="button" data-ios-operation="${mode}" aria-pressed="${mode === type}">${label}</button>`).join('')}</div>
       <label class="field ios-operation-sum">Сумма, ₽<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="18" required placeholder="0,00" value="${escapeHtml(amount || '')}"></label>
       <div class="ios-operation-context"><label class="field"><span class="ios-form-label">${headingIcon('calendar', 'Дата')}</span><input name="date" type="date" value="${escapeHtml(date || todayISO())}" required></label>
-      <label class="field"><span class="ios-form-label">${headingIcon('wallet', transfer ? 'Со счёта' : 'Счёт')}</span><select name="accountId" required>${accountOptions(source.id, true)}</select></label></div>
+      <label class="field"><span class="ios-form-label">${headingIcon('wallet', transfer ? 'Со счёта' : 'Счёт')}</span><select name="accountId" required>${accountOptions(source.id, true, false)}</select></label></div>
       ${transfer ? `<label class="field"><span class="ios-form-label">${headingIcon('transfer', 'На счёт')}</span><select name="targetAccountId" required></select></label><p class="ios-notice">Перевод не входит в доходы и расходы.</p>`
         : `${type === 'expense' ? homeExpenseCategories(selected) : ''}
           <label class="field"><span class="ios-form-label">${headingIcon('layers', type === 'expense' ? 'Все категории' : 'Категория')}</span><select name="category" required><option value="">Выбрать категорию</option>${categoryOptions(type, selected)}</select></label>`}
@@ -3336,9 +3336,9 @@
     return `<option value="">Без проекта</option>${state.projects.map(project => `<option value="${project.id}" ${selectedId === project.id ? 'selected' : ''}>${escapeHtml(project.name)}</option>`).join('')}`;
   }
 
-  function accountOptions(selectedId = '', precise = false) {
+  function accountOptions(selectedId = '', precise = false, showBalance = true) {
     const selected = selectedId || getDefaultAccount().id;
-    return state.accounts.map(account => `<option value="${escapeHtml(account.id)}" ${selected === account.id ? 'selected' : ''}>${escapeHtml(account.name)} · ${precise ? dashboardMoney.format(account.balance) + ' ₽' : money(account.balance)}</option>`).join('');
+    return state.accounts.map(account => `<option value="${escapeHtml(account.id)}" ${selected === account.id ? 'selected' : ''}>${escapeHtml(account.name)}${showBalance ? ' · ' + (precise ? dashboardMoney.format(account.balance) + ' ₽' : money(account.balance)) : ''}</option>`).join('');
   }
 
   function openTaskModal(item = null) {
