@@ -177,6 +177,8 @@
     $('aosSyncNow').hidden = !connected;
     $('aosSyncNow').disabled = busy;
     $('aosSyncDisconnect').hidden = !accessToken;
+    $('aosImportTasks').hidden = !connected || !cfg.includePlan;
+    $('aosImportTasks').disabled = busy;
     $('aosResolveAccounts').hidden = !connected || busy || accountConflict?.sheetId !== cfg.spreadsheetId;
   }
   function fromInputs() {
@@ -273,16 +275,22 @@
     if (cfg.spreadsheetId !== target) throw new Error('Таблица изменилась во время чтения.');
     const rows = normalizedRows(result.valueRanges?.[0]?.values || [], AI_HEADERS.length);
     if (!rows.length || JSON.stringify(rows[0]) !== JSON.stringify(AI_HEADERS)) throw new Error('Заголовки листа результатов AI отличаются.');
-    const ids = new Set();
-    const records = rows.slice(1).map(([id, checkedAt, specialist, direction, source, period, fact, conclusion, signal, recommendation, priority, status, nextCheck, evidence]) => {
+    const idCounts = new Map();
+    for (const [id] of rows.slice(1)) {
       const key = safe(id).trim();
-      if (!key || ids.has(key) || !safe(specialist).trim() || !safe(fact).trim() ||
-          !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(checkedAt) || !Number.isFinite(Date.parse(checkedAt)))
-        throw new Error('На листе AI есть запись без уникального ID, даты с часовым поясом, специалиста или факта.');
-      ids.add(key);
-      return { id: key, checkedAt, specialist, direction, source, period, fact, conclusion, signal, recommendation, priority, status, nextCheck, evidence };
+      idCounts.set(key, (idCounts.get(key) || 0) + 1);
+    }
+    let skipped = 0;
+    const records = rows.slice(1).flatMap(([id, checkedAt, specialist, direction, source, period, fact, conclusion, signal, recommendation, priority, status, nextCheck, evidence]) => {
+      const key = safe(id).trim();
+      if (!key || idCounts.get(key) !== 1 || !safe(specialist).trim() || !safe(fact).trim() ||
+          !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(checkedAt) || !Number.isFinite(Date.parse(checkedAt)) || Date.parse(checkedAt) > Date.now() + 300000) {
+        skipped += 1;
+        return [];
+      }
+      return [{ id: key, checkedAt, specialist, direction, source, period, fact, conclusion, signal, recommendation, priority, status, nextCheck, evidence }];
     });
-    return { state: 'ok', records: records.sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt)).slice(0, 10) };
+    return { state: 'ok', skipped, records: records.sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt)).slice(0, 10) };
   };
 
   function comparisonRows(tab, rows) {
@@ -389,6 +397,7 @@
       lastVerifiedAt = syncedAt;
       const time = new Date(syncedAt).toLocaleString('ru-RU');
       status('Запись проверена: ' + time + '. ' + (cfg.includePlan ? 'Финансы и план.' : 'Финансы.') + retainedSummary(retainedRows), 'success');
+      window.dispatchEvent(new Event('aos:sheets-verified'));
     } catch (error) {
       lastSynced = '';
       if (/401|403|истёк/.test(error.message)) {
@@ -445,6 +454,48 @@
       status('Укажи параметры таблицы для подключения.');
     }
   }
+  async function importNewTasks() {
+    if (busy || !cfg.includePlan || !window.AlexanderSheetsStatus().connected) return;
+    const target = cfg.spreadsheetId;
+    const tab = PLAN_TABS.find(item => item.title === 'AOS_Задачи');
+    const query = rangeParams([tab], 'A1:F') + '&valueRenderOption=UNFORMATTED_VALUE';
+    busy = true;
+    status('Читаем задачи из Google Таблиц…');
+    try {
+      const readTasks = async () => {
+        const response = await googleApi('/values:batchGet?' + query);
+        if (cfg.spreadsheetId !== target || !cfg.includePlan) throw new Error('Настройки подключения изменились.');
+        const rows = normalizedRows(response.valueRanges?.[0]?.values || [], tab.headers.length);
+        if (!rows.length || JSON.stringify(rows[0]) !== JSON.stringify(tab.headers)) throw new Error('Не совпадают заголовки листа задач.');
+        const ids = rows.slice(1).map(row => safe(row[0]));
+        if (ids.some(id => !id.trim() || id !== id.trim()) || new Set(ids).size !== ids.length) throw new Error('В таблице есть пустые или повторные ID.');
+        return rows.slice(1);
+      };
+      const rows = await readTasks();
+      const local = read(STATE_KEY);
+      const existing = new Set((local.tasks || []).map(task => task.id));
+      const additions = rows.filter(row => !existing.has(row[0]));
+      if (!additions.length) {
+        status('Новых задач для импорта нет. Существующие задачи сохраняются.', 'success');
+        return;
+      }
+      if (!confirm('Добавить новые задачи из таблицы: ' + additions.length + '? Существующие задачи и финансовые данные останутся без изменений.')) {
+        status('Импорт отменён.');
+        return;
+      }
+      if (JSON.stringify(await readTasks()) !== JSON.stringify(rows)) throw new Error('Задачи изменились во время сверки. Повтори импорт.');
+      const imported = window.AlexanderImportNewTasks?.(additions);
+      if (imported !== additions.length) throw new Error('Не удалось подтвердить сохранение задач на устройстве.');
+      status('Задачи сохранены на устройстве: ' + imported + '. Обнови таблицу для сверки.', 'success');
+    } catch (error) {
+      status('Импорт не завершён. ' + error.message, 'error');
+    } finally {
+      busy = false;
+      updateDialogActions();
+      if (syncAgain) { syncAgain = false; queueSync(); }
+    }
+  }
+
   function setup() {
     if (!$('aosSheetTrigger'))return;
     dialog=document.createElement('dialog'); dialog.className='aos-sync-dialog';dialog.id='aosSyncDialog';dialog.setAttribute('aria-labelledby','aosSyncTitle');
@@ -475,6 +526,7 @@
         <details id="aosSyncTools" class="aos-sync-details">
           <summary>Экспорт и управление</summary>
           <div class="aos-sync-fields">
+            <button type="button" id="aosImportTasks" hidden>Импортировать новые задачи</button>
             <button type="button" id="aosSyncCSV">Скачать CSV</button>
             <button type="button" id="aosSyncDisconnect" hidden>Отключить Google</button>
             <p>После входа данные обновляются автоматически, пока приложение открыто. Если доступ истечёт, понадобится повторный вход. Записи сохраняются на устройстве.</p>
@@ -504,6 +556,7 @@
       if (!accountConflict || !confirm('Заменить счета в Google Таблицах счетами с этого устройства? Текущие строки будут сохранены в резервной копии на устройстве.')) return;
       sync(true, false, accountConflict);
     });
+    $('aosImportTasks').addEventListener('click', importNewTasks);
     $('aosSyncCSV').addEventListener('click',csv);
     $('aosSyncDisconnect').addEventListener('click',()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken,()=>{});accessToken='';expiresAt=0;lastSynced='';lastVerifiedAt='';liveEnabled=false;status('Google отключён. Локальные данные не удалены.','success');});
     window.addEventListener('aos-finance-changed',queueSync);

@@ -125,6 +125,11 @@ try {
         if (url.searchParams.get('fields')) result = {sheets:Object.keys(sheets).map(title=>({properties:{title}}))};
         else if (url.pathname.endsWith('/values:batchGet')) {
           result = {valueRanges:url.searchParams.getAll('ranges').map(range=>({range,values:structuredClone(sheets[rangeName(range)]||[])}))};
+          if (window.qaRaceRead && url.searchParams.getAll('ranges').length > 1 && --window.qaRaceRead === 0) {
+            sheets.AOS_Операции[1][4] = 777.25;
+            sessionStorage.setItem('qaSheets', JSON.stringify(sheets));
+            result.valueRanges[0].values[1][4] = 777.25;
+          }
           if (window.qaCorruptOnce && window.qaWrote) {
             window.qaCorruptOnce=false;
             result.valueRanges[0].values[1][4]=999999;
@@ -325,6 +330,28 @@ try {
   await click('#reloadAIResults');
   await wait("document.querySelector('#aiResults').textContent.includes('QA подтверждённый факт')");
   await shot('acceptance-ai-results');
+  await js(`(() => {
+    const sheets = JSON.parse(sessionStorage.qaSheets);
+    const row = sheets.AOS_AI_Результаты[1];
+    row[1] = '2026-11-15T09:00:00+03:00';
+    row[9] = 'QA обновлённая рекомендация';
+    sheets.AOS_AI_Результаты.push(['bad-id','не дата','QA специалист','','','','Лишняя строка']);
+    sessionStorage.qaSheets = JSON.stringify(sheets);
+  })()`);
+  await click('#aosSheetTrigger');
+  await click('#aosSyncNow');
+  await wait("document.querySelector('#aiResults').textContent.includes('QA обновлённая рекомендация')");
+  assert.match(await getText('#aiResults'), /Требуется свежая проверка/);
+  assert.match(await getText('#aiResults'), /Пропущено некорректных записей: 1/);
+  assert.equal((await sheetRows()).AOS_AI_Результаты[1][9], 'QA обновлённая рекомендация');
+  const beforeRace = await sheetRows();
+  await js('window.qaRaceRead=2');
+  await click('#aosSyncNow');
+  await wait("document.querySelector('#aosSyncStatus').textContent.includes('изменилась во время сверки')");
+  assert.equal((await sheetRows()).AOS_Операции[1][4],777.25);
+  await js(`sessionStorage.qaSheets=${JSON.stringify(JSON.stringify(beforeRace))}`);
+  await click('#aosSyncClose');
+
 
   let sheets = await sheetRows();
   assert.equal(sheets['AOS_Операции'].length, after.transactions.length + 1);
@@ -380,6 +407,23 @@ try {
   assert.equal(await js("JSON.parse(localStorage.getItem('aos_accounts_before_sync_isolated-test-sheet-not-real'))[1][4]"), 991);
   assert.equal((await sheetRows())['AOS_Счета'][1][4], (await state()).accounts[0].balance);
   assert.equal((await sheetRows()).AOS_AI_Результаты[1][0], 'qa-ai-1');
+  await js(`(() => {
+    const sheets = JSON.parse(sessionStorage.qaSheets);
+    sheets.AOS_Задачи.push(['remote-task-1','QA импорт','','medium','2026-11-28','todo']);
+    sessionStorage.qaSheets = JSON.stringify(sheets);
+  })()`);
+  await click('#aosSyncTools summary');
+  await click('#aosImportTasks');
+  await wait("document.querySelector('#aosSyncStatus').textContent.includes('Задачи сохранены на устройстве: 1')");
+  assert.equal((await state()).tasks.filter(item => item.id === 'remote-task-1').length, 1);
+  await wait("!document.querySelector('#aosImportTasks').disabled");
+  await click('#aosImportTasks');
+  await wait("document.querySelector('#aosSyncStatus').textContent.includes('Новых задач для импорта нет')");
+  assert.equal((await state()).tasks.filter(item => item.id === 'remote-task-1').length, 1);
+
+  await click('#aosSyncNow');
+  await wait("window.AlexanderSheetsStatus().current");
+  assert.equal((await sheetRows()).AOS_Задачи.filter(row => row[0] === 'remote-task-1').length, 1);
   await js('window.qaRevoke=true');
   await click('#aosSyncNow');
   await wait("document.querySelector('#aosSyncStatus').textContent.includes('Нажми «Войти через Google»')");
@@ -387,6 +431,8 @@ try {
 
   await click('[data-screen=assistant]');
   assert.equal(await js("!!document.querySelector('.ios-warning')"), false);
+  await wait("document.querySelector('#aiResults').textContent.includes('Подключите Google Таблицы')");
+
   await js('window.qaCancelShare=true');
   await click('#iosAssistantExport');
   await waitTime(80);

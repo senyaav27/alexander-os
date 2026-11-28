@@ -2812,31 +2812,41 @@
     $('#iosAssistantDebts')?.addEventListener('click', () => { financeTab = 'obligations'; switchScreen('finance'); });
     $('#iosAssistantExport').addEventListener('click', exportChatGPTData);
     $('#reloadAIResults').addEventListener('click', loadAssistantResults);
+    loadAssistantResults();
     $('#iosAssistantHistory').addEventListener('click', () => window.SENYAAVAI?.open('activity'));
     refreshSyncStatus();
   }
 
+  window.addEventListener('aos:sheets-verified', () => {
+    if ($('#aiResults')) loadAssistantResults();
+  });
+
+  let aiResultsRequest = 0;
   async function loadAssistantResults() {
     const output = $('#aiResults');
     const button = $('#reloadAIResults');
+    if (!output || !button) return;
+    const request = ++aiResultsRequest;
     button.disabled = true;
     output.textContent = 'Читаем результаты…';
     try {
       const result = await window.AlexanderReadAIResults?.();
+      if (request !== aiResultsRequest) return;
       if (!result || result.state === 'disconnected') output.textContent = 'Подключите Google Таблицы через значок в шапке.';
       else if (result.state === 'missing') output.textContent = 'Лист результатов AI ещё не создан.';
-      else if (!result.records.length) output.textContent = 'На листе пока нет проверенных результатов.';
+      else if (!result.records.length) output.textContent = result.skipped ? 'Записи есть, но ни одна не прошла проверку.' : 'На листе пока нет проверенных результатов.';
       else output.innerHTML = result.records.map(item => `<article class="aos-ai-result">
         <small>${escapeHtml(item.specialist)} · ${new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.checkedAt))} МСК</small>
+        ${(Date.now() - Date.parse(item.checkedAt) > 7 * 86400000 || (item.nextCheck && Date.parse(item.nextCheck) < Date.now())) && !['Подтверждено','Закрыто'].includes(item.status) ? '<p class="ios-tool-note">Требуется свежая проверка</p>' : ''}
         ${[['Направление', item.direction], ['Источник', item.source], ['Период', item.period], ['Факт', item.fact],
           ['Вывод', item.conclusion], ['Риск или возможность', item.signal], ['Рекомендация', item.recommendation],
           ['Приоритет', item.priority], ['Статус', item.status], ['Следующая проверка', item.nextCheck], ['Подтверждение', item.evidence]]
           .filter(([, value]) => value).map(([label, value]) => `<p><b>${label}</b> · ${escapeHtml(value)}</p>`).join('')}
-      </article>`).join('');
+      </article>`).join('') + (result.skipped ? `<p class="home-empty">Пропущено некорректных записей: ${result.skipped}.</p>` : '');
     } catch (error) {
-      output.textContent = 'Не удалось прочитать результаты AI. ' + error.message;
+      if (request === aiResultsRequest) output.textContent = 'Не удалось прочитать результаты AI. ' + error.message;
     } finally {
-      button.disabled = false;
+      if (request === aiResultsRequest) button.disabled = false;
     }
   }
 
@@ -3376,6 +3386,31 @@
     const selected = selectedId || getDefaultAccount().id;
     return state.accounts.map(account => `<option value="${escapeHtml(account.id)}" ${selected === account.id ? 'selected' : ''}>${escapeHtml(account.name)}${showBalance ? ' · ' + (precise ? dashboardMoney.format(account.balance) + ' ₽' : money(account.balance)) : ''}</option>`).join('');
   }
+
+  window.AlexanderImportNewTasks = rows => {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw !== lastPersistedState || !isReadableState(raw)) throw new Error('Данные изменились в другой вкладке. Перезагрузи приложение.');
+    const occupied = new Set([...state.tasks.map(task => task.id), ...state.trash.filter(entry => entry.collection === 'tasks').map(entry => entry.item?.id)]);
+    const projects = new Set(state.projects.map(project => project.id));
+    const tasks = rows.map(([id, title, projectId, priority, due, status]) => {
+      if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(id) || occupied.has(id) ||
+          typeof title !== 'string' || !title.trim() || (projectId && !projects.has(projectId)) ||
+          !['low','medium','high'].includes(priority) || !['todo','doing','waiting','deferred','done'].includes(status) ||
+          (due && (typeof due !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(due) || localISO(parseISO(due)) !== due))) {
+        throw new Error('Есть задача с конфликтующим ID, неизвестным проектом или некорректными полями. Импорт остановлен.');
+      }
+      occupied.add(id);
+      return { id, title, projectId, priority, due, status, reminder: 'none', repeat: 'none', createdAt: new Date().toISOString() };
+    });
+    const previous = clone(state);
+    state.tasks.push(...tasks);
+    if (!saveState({ label: 'Импорт новых задач из Google Таблиц' })) {
+      state = previous;
+      throw new Error('Устройство не сохранило импорт.');
+    }
+    render();
+    return tasks.length;
+  };
 
   function openTaskModal(item = null) {
     openModal(item ? 'Изменить задачу' : 'Новая задача', `
