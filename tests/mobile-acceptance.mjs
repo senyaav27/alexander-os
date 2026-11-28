@@ -283,6 +283,7 @@ try {
   assert.equal(sheets['AOS_Задачи'].filter(row=>row.includes('QA synthetic task')).length,1);
   assert.equal(sheets['AOS_Проекты'].filter(row=>row.includes('Синтетический проект')).length,1);
   assert.equal(sheets['AOS_Цели'].filter(row=>row.includes('QA synthetic goal')).length,1);
+  assert.deepEqual(sheets['AOS_Цели'].find(row=>row.includes('QA synthetic goal')).slice(2,4), [89.31,100]);
   await send('Page.reload');
   await wait("document.querySelector('#homeQuickIncome')");
   assert.equal((await state()).transactions.length, after.transactions.length);
@@ -384,6 +385,11 @@ try {
   await click('.nav-item[data-screen=finance]');
   for (const [tab,selector] of [['operations','[data-add-transaction=expense]'],['accounts','#addAccount'],['obligations','#addObligation']]) {
     await click('[data-finance-tab=' + tab + ']');
+    if (tab === 'accounts') {
+      await wait("document.querySelector('#aosTransferHistory')");
+      assert.match(await getText('#aosTransferHistory'), /100,25 ₽/);
+    }
+    await shot('finance-' + tab + '-refresh');
     await click(selector);
     assert.equal(await js("document.querySelector('#modal').open"), true, tab);
     await click('#modalClose');

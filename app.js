@@ -2034,13 +2034,13 @@
   function renderFinanceOperations() {
     const ordered = state.transactions.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id).localeCompare(String(a.id)));
     return `
-      <section class="quick-actions finance-actions">
-        <button class="quick-btn" type="button" data-add-transaction="expense"><span>−</span>Расход</button>
-        <button class="quick-btn" type="button" data-add-transaction="income"><span>＋</span>Доход</button>
-      </section>
+      <div class="ios-finance-actions" aria-label="Новая операция">
+        ${[['income','plus','Доход'],['expense','minus','Расход'],['transfer','transfer','Перевод']].map(([type,icon,label]) =>
+          `<button class="ios-shortcut" type="button" data-add-transaction="${type}">${uiIcon(icon)}<span>${label}</span></button>`).join('')}
+      </div>
       <section class="section">
         <div class="section-head"><h2>История операций</h2><span class="badge">${ordered.length}</span></div>
-        <div class="list">${ordered.length ? ordered.map(transactionItem).join('') : empty('Добавьте первый доход или расход.')}</div>
+        <div class="list ios-finance-list">${ordered.length ? ordered.map(transactionItem).join('') : empty('Добавьте первый доход или расход.')}</div>
       </section>`;
   }
 
@@ -2049,8 +2049,8 @@
     const project = state.projects.find(item => item.id === tx.projectId);
     const sign = tx.type === 'expense' ? '−' : '+';
     return `
-      <div class="item">
-        <div class="category-icon ${tx.type}">${tx.type === 'expense' ? '−' : '+'}</div>
+      <div class="ios-finance-row">
+        <span class="ios-icon-tile ${tx.type === 'expense' ? 'ios-negative' : ''}">${uiIcon(tx.type === 'expense' ? 'minus' : 'plus')}</span>
         <div class="item-main">
           <div class="item-title">${escapeHtml(tx.title)}</div>
           <div class="item-meta">${escapeHtml(categoryLabel(tx.category))} · ${dateText(tx.date)}${account ? ` · ${escapeHtml(account.name)}` : ''}${project ? ` · ${escapeHtml(project.name)}` : ''}${tx.type === 'expense' ? ` · ${tx.necessity === 'required' ? 'обязательная' : tx.necessity === 'optional' ? 'необязательная' : 'характер не указан'}${tx.scope === 'work' ? ' · рабочая' : ''}` : ''}</div>
@@ -2059,8 +2059,8 @@
         <div class="amount-block">
           <strong class="${tx.type === 'expense' ? 'negative' : 'positive'}">${sign}${money(tx.amount)}</strong>
           <div class="item-actions">
-            <button class="mini-btn edit-transaction" type="button" data-id="${tx.id}">✎</button>
-            <button class="mini-btn delete-transaction" type="button" data-id="${tx.id}">×</button>
+            <button class="mini-btn edit-transaction" type="button" aria-label="Изменить операцию" data-id="${tx.id}">✎</button>
+            <button class="mini-btn delete-transaction" type="button" aria-label="Удалить операцию" data-id="${tx.id}">×</button>
           </div>
         </div>
       </div>`;
@@ -2068,22 +2068,22 @@
 
   function renderFinanceAccounts(analytics) {
     return `
-      <section class="stats grid two">
-        <div class="stat-card"><small>Все активы</small><strong>${money(analytics.assets)}</strong></div>
-        <div class="stat-card"><small>Чистый капитал</small><strong>${money(analytics.capital)}</strong></div>
+      <section class="ios-grid ios-finance-kpis">
+        <div class="ios-panel"><small>Все активы</small><strong>${money(analytics.assets)}</strong></div>
+        <div class="ios-panel"><small>Чистый капитал</small><strong>${money(analytics.capital)}</strong></div>
       </section>
       <section class="section">
         <div class="section-head"><h2>Счета</h2><button class="link-btn" type="button" id="addAccount">Добавить</button></div>
-        <div class="list">${state.accounts.length ? state.accounts.map(accountItem).join('') : empty('Добавьте карту, наличные или накопительный счёт.')}</div>
+        <div class="list ios-finance-list">${state.accounts.length ? state.accounts.map(accountItem).join('') : empty('Добавьте карту, наличные или накопительный счёт.')}</div>
       </section>`;
   }
 
   function accountItem(account) {
     const cushion = isCushionAccount(account);
-    return `<div class="item ${cushion ? 'cushion-account' : ''}">
-      <div class="account-icon">${cushion ? '⚑' : account.type === 'cash' ? '₽' : account.type === 'savings' ? '◆' : account.type === 'investment' ? '↗' : '▣'}</div>
+    return `<div class="ios-finance-row ${cushion ? 'cushion-account' : ''}">
+      <span class="ios-icon-tile">${uiIcon(cushion ? 'shield' : account.type === 'investment' ? 'trend' : 'wallet')}</span>
       <div class="item-main"><div class="item-title">${escapeHtml(account.name)}${account.isDefault ? ' <span class="badge">основной</span>' : ''}${cushion ? ' <span class="badge cushion-badge">подушка</span>' : ''}</div><div class="item-meta">${accountTypeText(account.type)}</div></div>
-      <div class="amount-block"><strong>${money(account.balance)}</strong><div class="item-actions"><button class="mini-btn edit-account" type="button" data-id="${account.id}">✎</button><button class="mini-btn delete-account" type="button" data-id="${account.id}">×</button></div></div>
+      <div class="amount-block"><strong>${money(account.balance)}</strong><div class="item-actions"><button class="mini-btn edit-account" type="button" aria-label="Изменить счёт" data-id="${account.id}">✎</button><button class="mini-btn delete-account" type="button" aria-label="Удалить счёт" data-id="${account.id}">×</button></div></div>
     </div>`;
   }
 
@@ -2091,21 +2091,21 @@
     const open = state.obligations.filter(item => item.status === 'open').sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
     const closed = state.obligations.filter(item => item.status !== 'open').sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || '')).slice(0, 10);
     return `
-      <section class="stats grid two">
-        <div class="stat-card"><small>Ожидается</small><strong class="positive">${money(analytics.expected)}</strong></div>
-        <div class="stat-card"><small>Открытые долги</small><strong class="negative">${money(analytics.debt)}</strong></div>
+      <section class="ios-grid ios-finance-kpis">
+        <div class="ios-panel"><small>Ожидается</small><strong class="positive">${money(analytics.expected)}</strong></div>
+        <div class="ios-panel"><small>Открытые долги</small><strong class="negative">${money(analytics.debt)}</strong></div>
       </section>
       <section class="section">
         <div class="section-head"><h2>Открытые</h2><button class="link-btn" type="button" id="addObligation">Добавить</button></div>
-        <div class="list">${open.length ? open.map(obligationItem).join('') : empty('Открытых платежей и поступлений нет.')}</div>
+        <div class="list ios-finance-list">${open.length ? open.map(obligationItem).join('') : '<p class="ios-panel home-empty">Открытых платежей и поступлений нет.</p>'}</div>
       </section>
-      ${closed.length ? `<section class="section"><div class="section-head"><h2>Закрытые</h2></div><div class="list">${closed.map(obligationItem).join('')}</div></section>` : ''}`;
+      ${closed.length ? `<section class="section"><div class="section-head"><h2>Закрытые</h2></div><div class="list ios-finance-list">${closed.map(obligationItem).join('')}</div></section>` : ''}`;
   }
 
   function obligationItem(item) {
     const overdue = item.status === 'open' && item.dueDate && item.dueDate < todayISO();
-    return `<div class="item ${overdue ? 'overdue' : ''}">
-      <div class="category-icon ${item.type === 'expected' ? 'income' : 'expense'}">${item.type === 'expected' ? '+' : '!'}</div>
+    return `<div class="ios-finance-row ${overdue ? 'overdue' : ''}">
+      <span class="ios-icon-tile ${item.type === 'expected' ? '' : 'ios-negative'}">${uiIcon(item.type === 'expected' ? 'plus' : 'card')}</span>
       <div class="item-main">
         <div class="item-title">${escapeHtml(item.title)}</div>
         <div class="item-meta">${obligationTypeText(item.type)} · ${dateText(item.dueDate)} · ${item.status === 'open' ? 'Открыто' : item.status === 'received' ? 'Получено' : 'Оплачено'}</div>
@@ -2114,8 +2114,8 @@
         <strong class="${item.type === 'expected' ? 'positive' : 'negative'}">${money(item.amount)}</strong>
         <div class="item-actions">
           ${item.status === 'open' ? `<button class="mini-btn settle-obligation" type="button" data-id="${item.id}" title="Закрыть">✓</button>` : ''}
-          <button class="mini-btn edit-obligation" type="button" data-id="${item.id}">✎</button>
-          <button class="mini-btn delete-obligation" type="button" data-id="${item.id}">×</button>
+          <button class="mini-btn edit-obligation" type="button" aria-label="Изменить платёж" data-id="${item.id}">✎</button>
+          <button class="mini-btn delete-obligation" type="button" aria-label="Удалить платёж" data-id="${item.id}">×</button>
         </div>
       </div>
     </div>`;

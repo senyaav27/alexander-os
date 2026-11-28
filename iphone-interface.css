@@ -362,3 +362,22 @@ body[data-screen="growth"] .topbar {
 .ios-settings-screen .v11-theme-choice { grid-column: auto !important; min-height: 55px !important; padding: 5px 2px !important; }
 .ios-settings-screen .v11-theme-choice > span { width: 20px !important; height: 20px !important; }
 .ios-settings-screen .v11-theme-choice > b { font-size: 11px !important; }
+
+.ios-finance-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.ios-finance-actions .ios-shortcut { justify-content: center; padding-inline: 6px; gap: 4px; }
+.ios-finance-actions .ios-shortcut span { flex: 0 1 auto; }
+.ios-finance-actions [data-add-transaction="expense"] > svg { color: var(--ios-red); }
+.ios-finance-kpis .ios-panel { padding: 13px; min-height: 0; }
+.ios-finance-kpis strong { display: block; margin-top: 4px; font-size: clamp(17px, 5vw, 24px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ios-finance-list { gap: 7px; }
+.ios-finance-row {
+  display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: start; gap: 8px;
+  padding: 10px; border: 1px solid var(--ios-border); border-radius: 14px; background: var(--ios-surface);
+}
+.ios-finance-row .ios-icon-tile { width: 34px; height: 34px; }
+.ios-finance-row .ios-icon { width: 18px; height: 18px; }
+.ios-finance-row .item-main { min-width: 0; overflow-wrap: anywhere; }
+.ios-finance-row .amount-block { min-width: 0; max-width: 132px; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.ios-finance-row .item-actions { justify-content: flex-end; }
+.ios-finance-row .mini-btn { min-height: 36px; min-width: 36px; }
+.ios-finance-row.overdue { border-color: color-mix(in srgb, var(--ios-red) 60%, var(--ios-border)); }

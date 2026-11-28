@@ -126,11 +126,12 @@
       - (source.obligations || []).filter(item => item.type === 'debt' && item.status === 'open').reduce((sum, item) => sum + Number(item.amount || 0), 0);
     const date = new Date();
     const month = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
-    const income = (source.transactions || []).filter(item => item.type === 'income' && safe(item.date).startsWith(month))
+    const today = month + '-' + String(date.getDate()).padStart(2, '0');
+    const income = (source.transactions || []).filter(item => item.type === 'income' && safe(item.date).startsWith(month) && safe(item.date) <= today)
       .reduce((sum, item) => sum + Number(item.amount || 0), 0);
     const goals = (source.goals || []).map(goal => {
       const current = goal.autoSource === 'capital' ? capital : goal.autoSource === 'monthlyIncome' ? income : Number(goal.current || 0);
-      return [safe(goal.id), safe(goal.title), current, Number(goal.target || 0), safe(goal.deadline), safe(goal.unit), safe(goal.nextAction)];
+      return [safe(goal.id), safe(goal.title), ['capital', 'monthlyIncome'].includes(goal.autoSource) || goal.unit === '₽' ? Math.round(current * 100) / 100 : current, Number(goal.target || 0), safe(goal.deadline), safe(goal.unit), safe(goal.nextAction)];
     });
     return [...finance,
       (source.tasks || []).map(task => [safe(task.id), safe(task.title), safe(task.projectId), safe(task.priority), safe(task.due), safe(task.status)]),
