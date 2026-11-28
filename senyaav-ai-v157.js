@@ -881,11 +881,11 @@
   function enhance() {
     try {
       const screen = document.body.dataset.screen;
-      if (screen === 'dashboard') homeCard();
+      $('#senyaavAiHome')?.remove();
       if (screen === 'finance') patchFinanceNativeInsights();
-      if (screen === 'tasks') compactContextCard('senyaavAiTasks', $('.task-view-tabs'), 'tasks', 'Задачи');
+
       if (screen === 'projects') compactContextCard('senyaavAiProjects', $('#aosClientFunnel') || $('.project-tabs'), 'projects', 'Проекты');
-      if (screen === 'growth') { renderEnglishCard(); compactContextCard('senyaavAiGrowth', $('.progress-command-card'), topSignal('health')?.area === 'health' ? 'health' : 'growth', 'Прогресс'); }
+      if (screen === 'growth') renderEnglishCard();
       patchSettings();
       bindOpeners();
       const dialog = $('#senyaavAiDialog');

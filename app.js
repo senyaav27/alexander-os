@@ -9,7 +9,7 @@
       try { return window.localStorage.getItem(key); } catch (error) { return memoryStorage.has(key) ? memoryStorage.get(key) : null; }
     },
     setItem(key, value) {
-      try { window.localStorage.setItem(key, value); } catch (error) { memoryStorage.set(key, String(value)); }
+      try { window.localStorage.setItem(key, value); return true; } catch (error) { memoryStorage.set(key, String(value)); return false; }
     },
     removeItem(key) {
       try { window.localStorage.removeItem(key); } catch (error) { memoryStorage.delete(key); }
@@ -381,7 +381,15 @@
   }
 
   let state = loadState();
-  safeStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  let lastPersistedState = safeStorage.getItem(STORAGE_KEY);
+  if (lastPersistedState === null || isReadableState(lastPersistedState)) {
+    if (safeStorage.setItem(STORAGE_KEY, JSON.stringify(state))) lastPersistedState = safeStorage.getItem(STORAGE_KEY);
+  }
+
+  function isReadableState(raw) {
+    try { const parsed = JSON.parse(raw); return Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)); }
+    catch { return false; }
+  }
   let currentScreen = 'dashboard';
   let financeTab = 'overview';
   let taskFilter = 'today';
@@ -440,7 +448,9 @@
       }
     }
     if (options.snapshot !== false) recordSnapshot();
-    safeStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const saved = safeStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (saved) lastPersistedState = safeStorage.getItem(STORAGE_KEY);
+    return saved;
   }
 
   function applyTheme() {
@@ -1270,114 +1280,10 @@
       .sort((a, b) => (priorities[a.priority] ?? 1) - (priorities[b.priority] ?? 1) || (a.due || '9999').localeCompare(b.due || '9999'))[0];
   }
 
-  function weekExpenseBarsMarkup() {
-    const days = getWeekDays();
-    const values = days.map(day => sum(state.transactions.filter(tx => tx.type === 'expense' && tx.date === day.iso).map(tx => Number(tx.amount || 0))));
-    const maximum = Math.max(1, ...values);
-    return `<div class="home-week-bars" aria-label="Расходы по дням недели">${days.map((day, index) => {
-      const height = values[index] ? Math.max(18, Math.round(values[index] / maximum * 100)) : 8;
-      return `<div class="home-week-bar ${day.iso === todayISO() ? 'today' : ''}" title="${day.label}: ${money(values[index])}"><span style="height:${height}%"></span><small>${day.label}</small></div>`;
-    }).join('')}</div>`;
-  }
-
-  function homeHabitPreviewMarkup(habit) {
-    if (!habit) return '';
-    const days = getWeekDays();
-    const stats = habitWeekStatsFor(habit, new Date());
-    const streak = habitStreak(habit);
-    const today = todayISO();
-    return `<section class="card home-habit-preview">
-      <div class="home-habit-head">
-        <div><small>Привычка недели</small><h3>${escapeHtml(habit.title)}</h3><p>${stats.completed} из ${stats.planned} выполнено</p></div>
-        <div class="home-habit-streak"><span>🔥</span><strong>${streak}</strong><small>дн.</small></div>
-      </div>
-      <div class="habit-orb-grid home-habit-orbs">${days.map(day => {
-        const scheduled = (habit.schedule || []).includes(day.date.getDay());
-        const done = Boolean(habit.logs?.[day.iso]);
-        const future = day.iso > today;
-        return `<button class="habit-day habit-day-orb ${scheduled ? 'scheduled' : 'not-scheduled'} ${done ? 'done' : ''} ${day.iso === today ? 'today' : ''}" type="button" data-id="${habit.id}" data-date="${day.iso}" ${!scheduled || future ? 'disabled' : ''}><span class="habit-orb">${done ? '✓' : ''}</span><small>${day.label}</small></button>`;
-      }).join('')}</div>
-      <div class="home-habit-progress"><span>Прогресс недели</span><strong>${stats.rate}%</strong></div>
-      <div class="premium-progress compact"><i style="width:${stats.rate}%"></i></div>
-    </section>`;
-  }
-
-  const DASHBOARD_METRIC_OPTIONS = [
-    ['capital', 'Общий капитал'],
-    ['income', 'Цель дохода'],
-    ['cushion', 'Финансовая подушка']
-  ];
-
   function getIncomeTargetForMonth(monthValue = monthKey(new Date())) {
     const monthlyTargets = state.profile.monthlyIncomeTargets || {};
     const selected = Number(monthlyTargets[monthValue]);
     return Number.isFinite(selected) && selected > 0 ? selected : Number(state.profile.monthlyIncomeTarget || 0);
-  }
-
-  function dashboardLayout() {
-    const layout = {
-      hero: state.profile.dashboardHeroMetric || 'capital',
-      left: state.profile.dashboardLeftMetric || 'income',
-      right: state.profile.dashboardRightMetric || 'cushion'
-    };
-    const values = [layout.hero, layout.left, layout.right];
-    const allowed = new Set(DASHBOARD_METRIC_OPTIONS.map(([key]) => key));
-    if (!values.every(value => allowed.has(value)) || new Set(values).size !== 3) {
-      return { hero: 'capital', left: 'income', right: 'cushion' };
-    }
-    return layout;
-  }
-
-  function dashboardMetricData(key, analytics) {
-    const incomeTarget = getIncomeTargetForMonth();
-    const metrics = {
-      capital: {
-        key: 'capital', label: 'Общий капитал', icon: '↗', value: analytics.capital,
-        target: Number(state.profile.capitalTarget || 0), suffix: '',
-        source: 'Сумма счетов минус открытые долги'
-      },
-      income: {
-        key: 'income', label: 'Цель дохода', icon: '◎', value: analytics.monthIncome,
-        target: incomeTarget, suffix: ' в месяц',
-        source: 'Доходы за текущий месяц'
-      },
-      cushion: {
-        key: 'cushion', label: 'Финансовая подушка', icon: '⚑', value: analytics.cushion,
-        target: Number(state.profile.cushionTarget || 0), suffix: '',
-        source: 'Только счета с назначением «Подушка»'
-      }
-    };
-    const metric = metrics[key] || metrics.capital;
-    metric.progress = Math.max(0, Math.min(100, Math.round(metric.value / Math.max(1, metric.target || 1) * 100)));
-    metric.remaining = Math.max(0, metric.target - metric.value);
-    return metric;
-  }
-
-  function dashboardHeroMarkup(metric) {
-    return `<section class="card home-premium-capital home-premium-${metric.key}" data-value-source="${metric.key}">
-      <div class="home-capital-head">
-        <div><small>${metric.label}</small><strong>${money(metric.value)}</strong></div>
-        <span class="compare ${metric.progress >= 100 ? 'good' : 'neutral'}">${metric.progress}% цели</span>
-      </div>
-      <div class="premium-progress hero-progress" aria-label="${metric.label}: ${metric.progress}%">
-        <i style="width:${metric.progress}%"></i>
-        <b style="left:${Math.max(8, Math.min(92, metric.progress))}%">${metric.progress}%</b>
-      </div>
-      <div class="home-capital-goal"><span>Цель: ${money(metric.target)}${metric.suffix}</span><em>${metric.progress >= 100 ? 'Цель достигнута' : 'Осталось ' + money(metric.remaining)}</em></div>
-    </section>`;
-  }
-
-  function dashboardSmallMetricMarkup(metric) {
-    return `<button type="button" class="card home-goal-card" data-go="finance" data-home-metric="${metric.key}">
-      <div class="home-goal-title"><span>${metric.icon}</span><small>${metric.label}</small><strong>${metric.progress}%</strong></div>
-      <b>${money(metric.value)}</b>
-      <p>из ${money(metric.target)}${metric.suffix}</p>
-      <div class="premium-progress compact"><i style="width:${metric.progress}%"></i></div>
-    </button>`;
-  }
-
-  function dashboardMetricOptionsMarkup(selected) {
-    return DASHBOARD_METRIC_OPTIONS.map(([value, label]) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`).join('');
   }
 
   const interfaceIcons = {
@@ -1410,18 +1316,17 @@
   const dashboardMoney = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
   const dashboardSignedMoney = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
   let dashboardBalancesHidden = false;
-  let dashboardDetailsOpen = false;
 
   function dashboardOverview(analytics) {
     const now = new Date();
     const todayIncome = sumTransactions('income', startOfDay(now), endOfToday(now));
     const balanceText = value => dashboardBalancesHidden ? '••••' : dashboardMoney.format(value) + ' ₽';
-    const signedMoney = value => dashboardSignedMoney.format(value) + ' ₽';
+    const signedMoney = value => dashboardBalancesHidden ? '••••' : dashboardSignedMoney.format(value) + ' ₽';
     const target = Number(state.profile.cushionTarget);
     const progress = target > 0 ? Math.max(0, Math.min(100, Math.round(analytics.cushion / target * 100))) : 0;
     const accounts = getCushionAccounts();
     const breakdown = accounts.map(account => escapeHtml(account.name) + ' ' + balanceText(account.balance)).join(' · ');
-    const visibilityLabel = dashboardBalancesHidden ? 'Показать балансы' : 'Скрыть балансы';
+    const visibilityLabel = dashboardBalancesHidden ? 'Показать суммы на Главной' : 'Скрыть суммы на Главной';
 
     return `
       <section class="home-overview-card home-balances" aria-label="Балансы">
@@ -1459,60 +1364,25 @@
 
   function renderDashboard() {
     const analytics = getFinanceAnalytics();
+    const today = todayISO();
     const mainTasks = state.tasks
-      .filter(task => task.status !== 'done' && (!task.due || task.due <= todayISO()))
-      .sort((a, b) => ({ high: 0, medium: 1, low: 2 }[a.priority] ?? 1) - ({ high: 0, medium: 1, low: 2 }[b.priority] ?? 1) || (a.due || '9999').localeCompare(b.due || '9999'))
+      .filter(task => task.status !== 'done' && task.status !== 'deferred' && task.due)
+      .sort((a, b) => Number(a.due > today) - Number(b.due > today) || ({ high: 0, medium: 1, low: 2 }[a.priority] ?? 1) - ({ high: 0, medium: 1, low: 2 }[b.priority] ?? 1) || (a.due || '9999').localeCompare(b.due || '9999'))
       .slice(0, 3);
-    const upcoming = openObligations().filter(item => item.dueDate && dateInRange(item.dueDate, new Date(), addDays(new Date(), 14))).sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 3);
-    const layout = dashboardLayout();
-    const heroMetric = dashboardMetricData(layout.hero, analytics);
-    const leftMetric = dashboardMetricData(layout.left, analytics);
-    const rightMetric = dashboardMetricData(layout.right, analytics);
-    const featuredHabit = state.habits.find(habit => /чтен/i.test(habit.title)) || state.habits[0];
-    const secondHabit = state.habits.find(habit => habit.id !== featuredHabit?.id && /спорт|зал|трен/i.test(habit.title)) || state.habits.find(habit => habit.id !== featuredHabit?.id);
-
     app.innerHTML = `
       ${dashboardOverview(analytics)}
 
       <section class="home-overview-card" aria-labelledby="homeUpcomingTitle">
         <div class="home-overview-row"><h2 id="homeUpcomingTitle">Ближайшие действия</h2><button class="link-btn home-plan-link" type="button" data-go="tasks">План <span aria-hidden="true">›</span></button></div>
-        ${mainTasks.length ? `<div class="list compact-list">${mainTasks.map(taskItem).join('')}</div>` : '<p class="home-empty">Нет ближайших задач</p>'}
+        ${mainTasks.length ? `<div class="list compact-list">${mainTasks.map(task => taskItem(task, { relativeDue: true })).join('')}</div>` : '<p class="home-empty">Нет ближайших задач</p>'}
       </section>
 
       <button class="ios-shortcut ios-highlight" type="button" data-go="assistant">
         ${uiIcon('spark')}<span><b>Alexander AI</b><small>Сводка, источники данных и GPT</small></span>${uiIcon('arrow')}
       </button>
 
-      <details id="homeAdditional" class="home-additional" ${dashboardDetailsOpen ? 'open' : ''}>
-        <summary>Дополнительно</summary>
-      ${dashboardHeroMarkup(heroMetric)}
-
-      <section class="home-goal-grid">
-        ${dashboardSmallMetricMarkup(leftMetric)}
-        ${dashboardSmallMetricMarkup(rightMetric)}
-      </section>
-
-      <section class="home-mini-strategy-grid">
-        ${(() => { const s = strategicSummary(); return `<button class="card strategy-mini" type="button" id="openBudgetModule"><small>Деньги до зарплаты</small><strong>${money(s.budget.daily)} / день</strong></button><button class="card strategy-mini" type="button" id="openFocusModule"><small>Фокус дня</small><strong>${state.focusItems.filter(item => item.date === todayISO() && item.done).length}/${state.focusItems.filter(item => item.date === todayISO()).length || 3}</strong></button>`; })()}
-      </section>
-
-      <section class="card home-week-expense-card">
-        <div class="home-week-copy"><small>Расходы за неделю</small><strong>${money(analytics.weekExpense)}</strong><span>${compareSentence('Расход', analytics.weekExpense, analytics.previousWeekExpense, true).replace(/<[^>]+>/g, '')}</span></div>
-        ${weekExpenseBarsMarkup()}
-      </section>
-
-      <section class="home-island-habits">
-        ${homeHabitPreviewMarkup(featuredHabit)}
-        ${secondHabit ? homeHabitPreviewMarkup(secondHabit) : ''}
-      </section>
-
-      <section class="section compact-section">
-        <div class="section-head"><h2>Ближайшие платежи</h2><button class="link-btn" type="button" data-go="finance">Все</button></div>
-        <div class="list compact-list">${upcoming.length ? upcoming.map(obligationItem).join('') : empty('На ближайшие 14 дней платежей нет.')}</div>
-      </section>
-      </details>
+      ${dashboardBalancesHidden ? '<p class="home-empty">Суммы на Главной скрыты.</p>' : ''}
     `;
-    $('#homeAdditional').addEventListener('toggle', event => { dashboardDetailsOpen = event.currentTarget.open; });
     $('#homeBalanceVisibility').addEventListener('click', () => {
       dashboardBalancesHidden = !dashboardBalancesHidden;
       renderDashboard();
@@ -1523,11 +1393,9 @@
     $('#homeQuickTask').addEventListener('click', () => openTaskModal());
     $('#homeQuickTransfer').addEventListener('click', () => openHomeOperation('transfer'));
     bindCommon();
-    bindFinanceActions();
-    bindStrategicModules();
   }
 
-  function taskItem(task) {
+  function taskItem(task, { relativeDue = false } = {}) {
     const project = state.projects.find(item => item.id === task.projectId);
     const projectName = project?.name || task.project || 'Без проекта';
     const overdue = task.status !== 'done' && task.due && task.due < todayISO();
@@ -1536,7 +1404,7 @@
         <input class="check task-check" type="checkbox" data-id="${task.id}" ${task.status === 'done' ? 'checked' : ''}>
         <div class="item-main">
           <div class="item-title">${escapeHtml(task.title)}${currentScreen === 'tasks' && task.isMainForDay && task.status !== 'done' ? ' <span class="task-weekly-main-mark">★ Главная</span>' : ''}</div>
-          <div class="item-meta">${escapeHtml(projectName)} · ${dateText(task.due)}${task.dueTime ? `, ${escapeHtml(task.dueTime)}` : ''}</div>
+          <div class="item-meta">${escapeHtml(projectName)} · ${relativeDue && task.due < todayISO() ? 'Просрочено · ' : relativeDue && task.due === todayISO() ? 'Сегодня · ' : ''}${dateText(task.due)}${task.dueTime ? `, ${escapeHtml(task.dueTime)}` : ''}</div>
           <div class="pill-row">
             <span class="badge ${task.priority}">${priorityText(task.priority)}</span>
             <span class="badge status-${task.status}">${taskStatusText(task.status)}</span>
@@ -1702,7 +1570,6 @@
   }
 
   let planCalendarDate = todayISO();
-  let planDetailsOpen = false;
   let goalView = 'goals';
 
   function openPlanCalendar() {
@@ -1764,7 +1631,8 @@
     const baseTasks = state.tasks.filter(task => !normalizedSearch || `${task.title} ${task.project} ${task.notes}`.toLowerCase().includes(normalizedSearch));
     const priorityOrder = { high: 0, medium: 1, low: 2 };
     const sorted = baseTasks.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.due || '9999').localeCompare(b.due || '9999') || (priorityOrder[a.priority] ?? 1) - (priorityOrder[b.priority] ?? 1));
-    const todayTasks = sorted.filter(task => task.due === today && task.status !== 'done');
+    const todayTasks = sorted.filter(task => task.due === today && !['done', 'deferred'].includes(task.status));
+    const overdueTasks = sorted.filter(task => task.due && task.due < today && !['done', 'deferred'].includes(task.status));
     const tomorrowTasks = sorted.filter(task => task.due === tomorrow && task.status !== 'done');
     const planTasks = sorted.filter(task => task.status !== 'done');
     const completed = sorted.filter(task => task.status === 'done').slice(0, 8);
@@ -1792,6 +1660,7 @@
           <div class="section-head"><h2>Сегодня · Приоритеты</h2><span class="badge">${todayTasks.length}</span><button type="button" class="link-btn" id="iosPlanAdd">+ Добавить</button></div>
           <div class="list compact-list">${todayTasks.length ? todayTasks.map(taskItem).join('') : empty('На сегодня задач нет.')}</div>
         </section>
+        ${overdueTasks.length ? `<section class="ios-panel"><h2>Просрочено</h2><div class="list compact-list">${overdueTasks.map(taskItem).join('')}</div></section>` : ''}
         ${planOverviewMarkup()}
         <section class="section compact-section">
           <div class="section-head"><h2>Завтра, ${dateText(tomorrow)}</h2><span class="badge">${tomorrowTasks.length}</span></div>
@@ -1805,7 +1674,7 @@
           <div class="section-head"><h2>Выполнено</h2><span class="badge">${completed.length}</span></div>
           <div class="list compact-list">${completed.length ? completed.map(taskItem).join('') : empty('Выполненных задач пока нет.')}</div>
         </section>`}
-      <details class="ios-legacy" id="iosWeeklyPlan" ${planDetailsOpen ? 'open' : ''}><summary>Фокус дня и цели недели</summary>${taskWeeklySummaryMarkup()}${taskFilter === 'today' ? taskDayFocusMarkup(today) : ''}</details>
+      <section class="ios-topic-section" id="iosWeeklyPlan">${taskWeeklySummaryMarkup()}${taskFilter === 'today' ? taskDayFocusMarkup(today) : ''}</section>
       <section class="task-ideas-link card" data-task-filter-jump="notes">
         <div><small>Идеи и заметки</small><strong>${state.notes.length} записей в ${state.noteFolders.length} папках</strong></div><span>›</span>
       </section>
@@ -1813,7 +1682,6 @@
 
     bindCommon();
     bindTaskWeeklyActions();
-    $('#iosWeeklyPlan')?.addEventListener('toggle', event => { planDetailsOpen = event.currentTarget.open; });
     $('#iosPlanCalendar')?.addEventListener('click', openPlanCalendar);
     $$('[data-ios-plan-day]').forEach(button => button.addEventListener('click', () => { planCalendarDate = button.dataset.iosPlanDay; openPlanCalendar(); }));
     $('#iosPlanAdd')?.addEventListener('click', () => openTaskModal());
@@ -1823,11 +1691,11 @@
       if (module === 'projects') { switchScreen('projects'); return; }
       if (module === 'health') { openWorkoutJournal(); return; }
       if (module === 'nutrition') { openModal('Питание', workoutNutritionMarkup(state.workoutProfile), null, { hideActions: true }); return; }
-      if (module === 'growth') { goalView = 'goals'; switchScreen('growth'); return; }
-      goalView = 'goals';
+      if (module === 'growth') { goalView = 'progress'; switchScreen('growth'); return; }
+      goalView = 'progress';
       switchScreen('growth');
       const habits = document.getElementById('habitDynamics');
-      if (habits) { habits.closest('details').open = true; habits.scrollIntoView({ block: 'start' }); }
+      habits?.scrollIntoView({ block: 'start' });
     }));
     $$('[data-task-filter]').forEach(button => button.addEventListener('click', () => { taskFilter = button.dataset.taskFilter; renderTasks(); }));
     $('[data-task-filter-jump]')?.addEventListener('click', () => { taskFilter = 'notes'; renderTasks(); });
@@ -1918,6 +1786,8 @@
     const categories = new Map();
     const byDate = new Map();
     const groupByMonth = financeOverviewPeriod === 'year';
+    const periodLabel = groupByMonth ? String(year) : financeOverviewPeriod === 'month' ? monthName(analytics.selectedMonth)
+      : financeOverviewPeriod === 'week' ? dateText(localISO(from)) + ' – ' + dateText(localISO(to)) : longDateText(localISO(from));
     for (const tx of expenses) {
       const amount = Number(tx.amount) || 0;
       const key = groupByMonth ? tx.date.slice(0, 7) : tx.date;
@@ -1941,10 +1811,11 @@
     return `
       <div class="ios-segments" aria-label="Период финансов">${[['day','Сегодня'],['week','Неделя'],['month','Месяц'],['year','Год']].map(([id, label]) => `<button type="button" data-ios-finance-period="${id}" aria-pressed="${id === financeOverviewPeriod}">${label}</button>`).join('')}</div>
       <section class="ios-panel ios-highlight">
-        <div class="ios-panel-heading"><h2>${headingIcon('wallet', 'Бюджет на жизнь')}</h2><label class="ios-inline-picker"><span class="ios-sr">Месяц</span><select id="financeMonthPicker">${monthsForSelect().map(key => `<option value="${key}" ${key === analytics.selectedMonth ? 'selected' : ''}>${escapeHtml(monthName(key))}</option>`).join('')}</select></label></div>
+        <div class="ios-panel-heading"><h2>${headingIcon('wallet', 'Месячный бюджет')}</h2><label class="ios-inline-picker"><span class="ios-sr">Месяц</span><select id="financeMonthPicker">${monthsForSelect().map(key => `<option value="${key}" ${key === analytics.selectedMonth ? 'selected' : ''}>${escapeHtml(monthName(key))}</option>`).join('')}</select></label></div>
         <div class="ios-budget-value"><strong>${fmt(analytics.monthExpense)}</strong> <small>${limit > 0 ? ' / ' + fmt(limit) : ' · лимит не задан'}</small></div>
         ${limit > 0 ? `<progress class="ios-progress" value="${Math.min(100, Math.max(0, percent))}" max="100" aria-label="Использовано бюджета"></progress><div class="ios-split"><small>Использовано: ${numberText(percent)}%</small><small class="${remaining < 0 ? 'ios-negative' : 'ios-positive'}">${remaining < 0 ? 'Сверх лимита: ' : 'Осталось: '}${fmt(Math.abs(remaining))}</small></div>` : ''}
       </section>
+      <h2 class="finance-period-title">Итоги · ${escapeHtml(periodLabel)}</h2>
       <div class="ios-grid">
         <section class="ios-panel ios-stat"><span class="ios-icon-tile">${uiIcon('trend')}</span><div><small>Доходы</small><strong class="ios-positive">${fmt(income)}</strong></div></section>
         <section class="ios-panel ios-stat"><span class="ios-icon-tile ios-negative">${uiIcon('minus')}</span><div><small>Расходы</small><strong class="ios-negative">${fmt(expense)}</strong></div></section>
@@ -1965,19 +1836,19 @@
     const capitalSeries = estimatedCapitalSeries(6);
     const previousCapital = capitalSeries.length > 1 ? Number(capitalSeries.at(-2)?.capital || 0) : 0;
     const capitalChange = previousCapital ? percentageChange(analytics.capital, previousCapital) : null;
-    const monthIsCurrent = analytics.selectedMonth === monthKey(new Date());
     app.innerHTML = `
+      <section class="tabs finance-tabs">
+        ${[['overview', 'Обзор'], ['operations', 'Операции'], ['accounts', 'Счета'], ['obligations', 'Платежи']].map(([key, label]) => `<button class="tab ${financeTab === key ? 'active' : ''}" type="button" data-finance-tab="${key}">${label}</button>`).join('')}
+      </section>
       ${financeTab === 'overview' ? financePeriodOverview(analytics) : ''}
       <div class="ios-module-links" aria-label="Разделы финансов">
-        ${[['accounts','wallet','Все счета'],['operations','history','История операций'],['obligations','card','Кредиты и обязательства']].map(([key, icon, label]) => `<button class="ios-shortcut" type="button" data-finance-tab-jump="${key}">${uiIcon(icon)}<span>${label}</span>${uiIcon('arrow')}</button>`).join('')}
         <button class="ios-shortcut" id="iosInvestments" type="button">${uiIcon('trend')}<span>Инвестиции</span>${uiIcon('arrow')}</button>
       </div>
-      <details class="ios-legacy"><summary>Капитал и дополнительные показатели</summary>
-      <section class="hero compact finance-hero finance-master-card">
+      <div id="financeTabContent">${financeTabContent(financeTab, analytics)}</div>
+      ${financeTab === 'overview' ? `<section class="ios-panel finance-capital-panel">
         <div class="finance-hero-head">
           <div><p class="eyebrow">Общий капитал</p><div class="kpi">${money(analytics.capital)}</div></div>
           <div class="finance-head-actions">
-            ${financeTab !== 'overview' ? `<label class="hero-month-picker"><span>Месяц</span><select id="financeMonthPicker">${monthsForSelect().map(key => `<option value="${key}" ${key === analytics.selectedMonth ? 'selected' : ''}>${escapeHtml(monthName(key))}</option>`).join('')}</select></label>` : ''}
             <span class="compare ${capitalChange === null ? 'neutral' : capitalChange >= 0 ? 'good' : 'bad'}">${capitalChange === null ? 'первая база' : `${capitalChange >= 0 ? '↑' : '↓'} ${Math.abs(capitalChange)}%`}</span>
           </div>
         </div>
@@ -1988,23 +1859,18 @@
           <div><small>Зарплата</small><strong>${money(sources.salary)}</strong></div>
           <div><small>Клиенты и проекты</small><strong>${money(sources.projectsTotal)}</strong></div>
           <div><small>Расходы за месяц</small><strong>${money(analytics.monthExpense)}</strong></div>
-          <div><small>Расходы за неделю</small><strong>${money(analytics.weekExpense)}</strong><em>${monthIsCurrent ? 'текущая неделя' : 'текущая неделя'}</em></div>
+          <div><small>Расходы за неделю</small><strong>${money(analytics.weekExpense)}</strong><em>Текущая неделя</em></div>
           <div><small>Свободный остаток</small><strong>${money(analytics.freeBalance)}</strong></div>
         </div>
-        <details class="finance-source-details">
-          <summary>Структура дохода</summary>
+        <section class="finance-source-details">
+          <h3>Структура дохода за месяц</h3>
           <div class="finance-source-row"><span>Клиенты</span><b>${money(sources.clients)}</b></div>
           <div class="finance-source-row"><span>Свои проекты</span><b>${money(sources.ownProjects)}</b></div>
           <div class="finance-source-row"><span>Другие доходы</span><b>${money(sources.other)}</b></div>
-        </details>
+        </section>
         <div class="metric-row goal-row"><span>Цель: ${money(state.profile.capitalTarget)}</span><strong>${progress}%</strong></div>
         <div class="progress"><span style="width:${progress}%"></span></div>
-      </section>
-      </details>
-      <section class="tabs finance-tabs">
-        ${[['overview', 'Обзор'], ['operations', 'Операции'], ['accounts', 'Счета'], ['obligations', 'Платежи']].map(([key, label]) => `<button class="tab ${financeTab === key ? 'active' : ''}" type="button" data-finance-tab="${key}">${label}</button>`).join('')}
-      </section>
-      <div id="financeTabContent">${financeTabContent(financeTab, analytics)}</div>
+      </section>` : ''}
     `;
     bindCommon();
     $$('[data-finance-tab]').forEach(button => button.addEventListener('click', () => { financeTab = button.dataset.financeTab; renderFinance(); }));
@@ -2043,7 +1909,7 @@
         <div class="card chart-card">${dualBarChart(moneySeries)}</div>
       </section>
       <section class="section finance-support-section">
-        <div class="section-head"><h2>Категории расходов</h2><button class="link-btn" type="button" data-finance-tab-jump="operations">Все</button></div>
+        <div class="section-head"><h2>Категории · ${escapeHtml(monthName(analytics.selectedMonth))}</h2></div>
         <div class="card category-list">
           ${analytics.categoryRows.length ? analytics.categoryRows.slice(0, 6).map(row => `
             <div class="category-row">
@@ -2053,14 +1919,14 @@
         </div>
       </section>
       <section class="section finance-support-section">
-        <div class="section-head"><h2>Последние операции</h2><button class="link-btn" type="button" data-finance-tab-jump="operations">Все</button></div>
+        <div class="section-head"><h2>Последние операции</h2></div>
         <div class="list">${recent.length ? recent.map(transactionItem).join('') : empty('Добавьте первый доход или расход.')}</div>
       </section>
       <section class="section finance-support-section">
-        <details class="card details-card month-compare-card">
-          <summary><span>Сравнение месяцев</span><small>Доход, зарплата, расходы и категории</small></summary>
+        <section class="ios-panel month-compare-card">
+          <h2>Сравнение месяцев</h2>
           <div class="details-body">${monthComparisonMarkup()}</div>
-        </details>
+        </section>
       </section>
       <section class="section finance-support-section">
         <div class="section-head"><h2>Выводы</h2></div>
@@ -2196,18 +2062,17 @@
 
   function bindFinanceActions() {
     $('#financeMonthPicker')?.addEventListener('change', event => { financeSelectedMonth = event.target.value || financeSelectedMonth; renderFinance(); });
-    const refreshInlineCompare = () => {
-      const container = $('.month-compare-card .details-body');
-      if (!container) return;
-      container.innerHTML = monthComparisonMarkup();
-      bindFinanceActions();
-    };
-    $('#compareCurrent')?.addEventListener('change', event => { financeCompareCurrent = event.target.value; refreshInlineCompare(); });
-    $('#compareBase')?.addEventListener('change', event => { financeCompareBase = event.target.value; refreshInlineCompare(); });
+    $('.month-compare-card .details-body')?.addEventListener('change', event => {
+      if (event.target.id === 'compareCurrent') financeCompareCurrent = event.target.value;
+      else if (event.target.id === 'compareBase') financeCompareBase = event.target.value;
+      else return;
+      event.currentTarget.innerHTML = monthComparisonMarkup();
+      $('#' + event.target.id)?.focus();
+    });
     $('#openMonthCompare')?.addEventListener('click', openMonthComparisonModal);
     $('#openFinancialCalendar')?.addEventListener('click', () => openFinancialCalendar(financeSelectedMonth));
     $('#openRecurringRules')?.addEventListener('click', openRecurringRules);
-    $$('[data-add-transaction]').forEach(button => button.addEventListener('click', () => openTransactionModal(null, button.dataset.addTransaction)));
+    $$('[data-add-transaction]').forEach(button => button.addEventListener('click', () => openHomeOperation(button.dataset.addTransaction)));
     $$('[data-finance-tab-jump]').forEach(button => button.addEventListener('click', () => { financeTab = button.dataset.financeTabJump; renderFinance(); }));
     $('#addAccount')?.addEventListener('click', () => openAccountModal());
     $('#addObligation')?.addEventListener('click', () => openObligationModal());
@@ -2850,7 +2715,7 @@
     app.innerHTML = `${goalsNavigation()}
       <section class="ios-panel">
         <div class="ios-panel-heading"><h2 class="ios-heading-icon">${headingIcon(isWish ? 'bag' : 'spark', label)}</h2><button type="button" class="link-btn" id="iosAddLifeItem">+ Добавить</button></div>
-        <div class="list life-list">${items.length ? items.map(lifeItemCard).join('') : empty(isWish ? 'Желаний пока нет.' : 'Мечтаний пока нет.')}</div>
+        <div class="list life-list">${items.length ? items.map(lifeItemCard).join('') : `<p class="home-empty">${isWish ? 'Здесь будут желания из карты жизни.' : 'Здесь будут мечты из карты жизни.'}</p>`}</div>
       </section>
       <button class="ios-shortcut" type="button" data-go="life">${uiIcon('layers')}<span>Карта жизни</span>${uiIcon('arrow')}</button>`;
     bindCommon();
@@ -2861,59 +2726,84 @@
 
   function renderAssistantOverview() {
     const analytics = getFinanceAnalytics();
-    const debts = openObligations('debt');
+    const today = todayISO();
+    const debts = openObligations('debt').filter(item => item.dueDate && item.dueDate <= today);
     const recent = window.SENYAAVAI?.getActivity() || [];
     app.innerHTML = `
       <div class="ios-ai-label">${uiIcon('spark')}<span>Твой управляющий в GPT</span></div>
       ${reservePanel(analytics)}
-      <section class="ios-panel ios-warning"><h2 class="ios-heading-icon">${headingIcon('warning', 'Требует внимания')}</h2>
-        <p>${debts.length ? 'Проверь актуальность остатков по открытым обязательствам.' : 'Открытых долгов в приложении нет.'}</p>
+      ${debts.length ? `<section class="ios-panel ios-warning"><h2 class="ios-heading-icon">${headingIcon('warning', 'Требует внимания')}</h2>
+        <p>Есть долги со сроком сегодня или раньше (${debts.length}).</p>
         <button type="button" class="link-btn" id="iosAssistantDebts">Кредиты и обязательства</button>
-      </section>
-      <section class="ios-panel"><div class="ios-panel-heading"><h2>Источники данных</h2><small id="iosSyncState"></small></div>
-        <button type="button" class="ios-shortcut ios-inset" id="iosAssistantSheets"><img src="assets/home/imgIconSheets.svg" width="22" height="22" alt=""><span><b>Google Sheets · Финансы</b><small>Счета, операции и обязательства</small></span>${uiIcon('arrow')}</button>
-        <button type="button" class="ios-shortcut ios-inset" id="iosAssistantExport">${uiIcon('note')}<span><b>Отчёт для GPT</b><small>Финансы, цели, задачи и заметки</small></span>${uiIcon('arrow')}</button>
+      </section>` : ''}
+      <section class="ios-panel"><div class="ios-panel-heading"><h2>Источники данных</h2></div>
+        <p>Google Таблицы: финансы и план. Подключение и статус доступны по иконке таблицы в шапке.</p>
+        <button type="button" class="ios-shortcut ios-inset" id="iosAssistantExport">${uiIcon('note')}<span><b>Подготовить отчёт для GPT</b><small>Финансы, цели, задачи и заметки</small></span>${uiIcon('arrow')}</button>
       </section>
       <section class="ios-panel ios-highlight"><h2 class="ios-heading-icon">${headingIcon('spark', 'Что анализировать в GPT')}</h2><p>Финансы, задачи и цели доступны в отчёте из приложения. Для анализа используй актуальную выгрузку.</p></section>
       <section class="ios-panel"><div class="ios-panel-heading"><h2 class="ios-heading-icon">${headingIcon('history', 'История действий')}</h2><button type="button" class="link-btn" id="iosAssistantHistory">Все</button></div>
         <ul class="ios-event-list">${recent.length ? recent.slice(0, 3).map(item => `<li><span>${uiIcon('check')}</span><strong>${escapeHtml(item.title)}</strong><small>${item.at && Number.isFinite(Date.parse(item.at)) ? new Intl.DateTimeFormat('ru-RU', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(item.at)) : ''}</small></li>`).join('') : '<li>Сохранённых действий пока нет.</li>'}</ul>
       </section>
-      <a class="ios-shortcut ios-cta" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">${uiIcon('spark')}<span>Открыть ChatGPT</span>${uiIcon('external')}</a>`;
-    $('#iosAssistantDebts').addEventListener('click', () => { financeTab = 'obligations'; switchScreen('finance'); });
-    $('#iosAssistantSheets').addEventListener('click', () => $('#aosSheetTrigger').click());
+      <a class="ios-shortcut ios-cta" href="${escapeHtml(managerUrl() || 'https://chatgpt.com/')}" target="_blank" rel="noopener noreferrer">${uiIcon('spark')}<span>${managerUrl() ? 'Открыть управляющего в GPT' : 'Открыть ChatGPT'}</span>${uiIcon('external')}</a>
+      <button class="ios-shortcut" type="button" id="iosManagerSettings">${uiIcon('external')}<span>Ссылка управляющего в GPT</span></button>`;
+    $('#iosManagerSettings').addEventListener('click', openManagerSettings);
+    $('#iosAssistantDebts')?.addEventListener('click', () => { financeTab = 'obligations'; switchScreen('finance'); });
     $('#iosAssistantExport').addEventListener('click', exportChatGPTData);
     $('#iosAssistantHistory').addEventListener('click', () => window.SENYAAVAI?.open('activity'));
     refreshSyncStatus();
   }
 
+  function managerUrl(value = state.profile.managerGptUrl) {
+    try {
+      const url = new URL(value);
+      return url.origin === 'https://chatgpt.com' && /^\/(?:g\/|c\/|gg\/)/.test(url.pathname) ? url.href : '';
+    } catch { return ''; }
+  }
+
+  function openManagerSettings() {
+    openModal('Управляющий в GPT', `<label class="field">Ссылка на GPT или чат<input name="managerUrl" type="url" value="${escapeHtml(managerUrl())}" placeholder="https://chatgpt.com/g/…"></label><p id="managerUrlError" role="alert"></p>`, form => {
+      const value = form.elements.managerUrl.value.trim();
+      if (value && !managerUrl(value)) {
+        $('#managerUrlError').textContent = 'Укажи ссылку на GPT или чат на chatgpt.com.';
+        return false;
+      }
+      state.profile.managerGptUrl = value;
+      return true;
+    });
+  }
+
   function refreshSyncStatus() {
     const details = window.AlexanderSheetsStatus?.();
-    const verified = details?.verifiedAt && details.current
-      ? new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(details.verifiedAt)) : '';
-    const label = verified ? 'Проверено в ' + verified : details?.connected ? 'Подключено' : 'Статус не подтверждён';
-    const node = $('#iosSyncState');
-    if (node) node.textContent = label;
     $('#aosSheetTrigger').dataset.syncConnected = details?.connected ? 'true' : 'false';
   }
 
   window.addEventListener('aos:sheets-status', refreshSyncStatus);
   window.addEventListener('aos-finance-changed', refreshSyncStatus);
   document.addEventListener('visibilitychange', refreshSyncStatus);
-  window.addEventListener('aos:operation-mode', event => openHomeOperation(event.detail.mode, event.detail.draft));
 
   function renderGrowth() {
-    if (goalView !== 'goals') { renderGoalCollection(); return; }
+    const progress = goalView === 'progress';
+    $('#screenTitle').textContent = progress ? 'Развитие' : 'Цели';
+    if (!progress && goalView !== 'goals') { renderGoalCollection(); return; }
     const analytics = getFinanceAnalytics();
+    const activeGoals = state.goals.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    if (!progress) {
+      app.innerHTML = `${goalsNavigation()}${reservePanel(analytics)}
+        <section class="section compact-section" id="goalDynamics">
+          <div class="section-head"><h2>Цели</h2><button class="link-btn" type="button" id="addGoal">Добавить</button></div>
+          <div class="list goal-list">${activeGoals.length ? activeGoals.map(goalItem).join('') : '<p class="home-overview-card home-empty">Пока нет целей. Нажми «Добавить», чтобы задать ориентир.</p>'}</div>
+        </section>`;
+      bindGoalsNavigation();
+      bindCommon();
+      $('#addGoal').addEventListener('click', () => openGoalModal());
+      return;
+    }
     const months = growthRange === 'year' ? 12 : growthRange === 'week' ? 3 : 6;
     const moneySeries = monthlyMoneySeries(months);
     const currentTasks = taskWeekStats(new Date(), true);
     const previousTasks = taskWeekStats(addDays(new Date(), -7), true);
     const currentHabits = habitWeekStats(new Date(), true);
     const previousHabits = habitWeekStats(addDays(new Date(), -7), true);
-    const activeGoals = state.goals.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-    const profile = state.workoutProfile || freshState().workoutProfile;
-    const workoutHabit = state.habits.find(habit => /спорт|трен/i.test(habit.title));
-    const workoutRate = workoutHabit ? habitMonthPercent(workoutHabit) : 0;
     const weekStartDate = startOfWeek(new Date());
     const weekEndDate = endOfWeek(new Date());
     const workoutLogsThisWeek = state.workoutLogs.filter(log => dateInRange(log.date, weekStartDate, weekEndDate));
@@ -2933,14 +2823,7 @@
     });
 
     app.innerHTML = `
-      ${goalsNavigation()}
-      ${reservePanel(analytics)}
-      <section class="section compact-section" id="goalDynamics">
-        <div class="section-head"><h2>Цели</h2><button class="link-btn" type="button" id="addGoal">Добавить</button></div>
-        <div class="list goal-list">${activeGoals.length ? activeGoals.map(goalItem).join('') : empty('Добавьте первую цель.')}</div>
-      </section>
-
-      <details class="ios-legacy"><summary>Динамика и недельный разбор</summary>
+      <section class="ios-topic-section" aria-label="Прогресс и привычки">
       <section class="tabs progress-period-tabs premium-period-tabs">
         ${[['week','Неделя'],['month','Месяц'],['year','Год']].map(([key,label]) => `<button class="tab ${growthRange === key ? 'active' : ''}" type="button" data-growth-range="${key}">${label}</button>`).join('')}
       </section>
@@ -2977,13 +2860,14 @@
       <section class="section compact-section weekly-review-section">
         <div class="section-head"><h2>Недельный разбор</h2><button class="link-btn" type="button" id="${currentReview ? 'editCurrentReview' : 'createAutoReview'}">${currentReview ? 'Изменить' : 'Создать'}</button></div>
         <div class="list">${currentReview ? reviewItem(currentReview) : `<div class="card auto-review-card"><div><b>Черновик из задач, финансов и проектов</b><p>Приложение заполнит цифры. Тебе останется добавить личный вывод.</p></div><button class="btn primary" type="button" id="createAutoReviewCard">Создать разбор</button></div>`}</div>
-        ${reviews.length > 1 ? `<details class="card review-history"><summary>Предыдущие разборы <b>${reviews.length - 1}</b></summary><div class="list">${reviews.filter(review => review.id !== currentReview?.id).slice(0,4).map(reviewItem).join('')}</div></details>` : ''}
+        ${reviews.length > 1 ? `<section class="ios-panel review-history"><h3>Предыдущие разборы</h3><div class="list">${reviews.filter(review => review.id !== currentReview?.id).slice(0,4).map(reviewItem).join('')}</div></section>` : ''}
       </section>
 
       <section class="section compact-section">
         <div class="section-head"><h2>Динамика денег</h2><span class="badge">${growthRange === 'year' ? '12 месяцев' : growthRange === 'week' ? '3 месяца' : '6 месяцев'}</span></div>
         <div class="card chart-card premium-chart-card">${dualBarChart(moneySeries)}</div>
-      </section>      </details>
+      </section>
+      </section>
 `;
 
     bindGoalsNavigation();
@@ -2995,7 +2879,7 @@
     $('#createAutoReview')?.addEventListener('click', openAutoWeeklyReview);
     $('#createAutoReviewCard')?.addEventListener('click', openAutoWeeklyReview);
     $('#editCurrentReview')?.addEventListener('click', () => openReviewModal(currentReview));
-    $('#jumpGoals')?.addEventListener('click', () => $('#goalDynamics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    $('#jumpGoals')?.addEventListener('click', () => { goalView = 'goals'; switchScreen('growth'); });
     $('#jumpHabits')?.addEventListener('click', () => $('#habitDynamics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
@@ -3151,45 +3035,175 @@
       <div class="custom-category-list" id="customCategoryList" hidden>${custom.map(category => `<div><span><b>${escapeHtml(category.name)}</b><small>Своя категория расходов</small></span><button type="button" data-delete-custom-category="${category.id}" aria-label="Удалить ${escapeHtml(category.name)}">×</button></div>`).join('')}</div>`;
   }
 
-  function operationModeMarkup(type) {
-    return `<div class="ios-segments" aria-label="Тип операции">${[['income','Доход'],['expense','Расход'],['transfer','Перевод']].map(([mode,label]) => `<button type="button" data-ios-operation="${mode}" aria-pressed="${mode === type}" ${mode === 'transfer' && state.accounts.length < 2 ? 'disabled' : ''}>${label}</button>`).join('')}</div>`;
+  const OPERATION_DRAFT_KEY = 'aos_operation_draft_v1';
+  const OPERATION_MODES = [['income', 'Доход'], ['expense', 'Расход'], ['transfer', 'Перевод']];
+  let operationDraft = null;
+
+  function readOperationDraft() {
+    try { return JSON.parse(safeStorage.getItem(OPERATION_DRAFT_KEY) || 'null'); }
+    catch { return null; }
   }
 
-  function openHomeOperation(type, draft = {}) {
-    const account = draft.accountId || getDefaultAccount().id;
-    if (type === 'transfer') {
-      window.AlexanderOSV155.openAccountFlow(account, 'transfer', draft);
-      return;
+  function captureOperationDraft() {
+    if (!operationDraft) return;
+    const fields = Object.fromEntries(new FormData(modalForm));
+    operationDraft.common = { amount: fields.amount, date: fields.date, accountId: fields.accountId };
+    operationDraft.byType[operationDraft.type] = fields;
+    safeStorage.setItem(OPERATION_DRAFT_KEY, JSON.stringify(operationDraft));
+  }
+
+  function parseOperationAmount(value) {
+    const text = String(value || '').trim();
+    if (!/^\d+(?:[,.]\d{1,2})?$/.test(text)) return 0;
+    const [whole, fraction = ''] = text.split(/[,.]/);
+    const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+    return Number.isSafeInteger(cents) && cents > 0 ? cents : 0;
+  }
+
+  function saveHomeOperation(form) {
+    const error = message => { $('#homeOperationError').textContent = message; return false; };
+    captureOperationDraft();
+    const data = Object.fromEntries(new FormData(form));
+    const cents = parseOperationAmount(data.amount);
+    if (!cents) return error('Введи сумму больше нуля, максимум с двумя знаками после запятой.');
+    const amount = cents / 100;
+    const source = state.accounts.find(account => account.id === data.accountId);
+    const target = state.accounts.find(account => account.id === data.targetAccountId);
+    const { id, type } = operationDraft;
+    if (!source || !data.date) return error('Выбери счёт и дату.');
+    if (type === 'transfer' && (!target || source.id === target.id)) return error('Выбери другой счёт зачисления.');
+    if (type === 'transfer' && Math.round(source.balance * 100) < cents) return error('На счёте списания недостаточно средств.');
+    if (type !== 'transfer' && !data.category) return error('Выбери категорию.');
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw !== null && !isReadableState(raw)) return error('Сохранённые данные приложения не читаются. Черновик оставлен. Для восстановления используй резервную копию.');
+    const disk = JSON.parse(raw || '{}');
+    const known = [...(disk.transactions || []), ...(disk.accountTransfers || [])].some(item => item.id === id);
+    if (!known) {
+      if (raw !== lastPersistedState) return error('Данные изменились в другой вкладке. Перезагрузи приложение и снова открой черновик.');
+      const previous = clone(state);
+      const createdAt = new Date().toISOString();
+      if (type === 'transfer') {
+        source.baseBalance = (Math.round(source.baseBalance * 100) - cents) / 100;
+        target.baseBalance = (Math.round(target.baseBalance * 100) + cents) / 100;
+        state.accountTransfers ||= [];
+        state.accountTransfers.unshift({ id, amount, date: data.date, fromAccountId: source.id, toAccountId: target.id, fromName: source.name, toName: target.name, note: data.title.trim(), createdAt });
+      } else {
+        const transaction = { id, amount, type, date: data.date, accountId: source.id, category: data.category, title: data.title.trim() || categoryLabel(data.category), notes: data.notes || '', projectId: data.projectId || '', necessity: type === 'expense' ? data.necessity : '', scope: type === 'expense' ? data.scope : '', createdAt };
+        if (!confirmTransactionNotDuplicate(transaction)) return false;
+        state.transactions.push(transaction);
+        if (type === 'expense') Object.assign(state.profile, { lastExpenseAccountId: source.id, lastExpenseCategory: data.category });
+      }
+      if (!saveState({ label: 'Добавление операции' })) {
+        state = previous;
+        return error('Не удалось записать операцию на устройство. Черновик оставлен в форме. Повтори сохранение после освобождения памяти.');
+      }
+    } else {
+      state = loadState();
+      lastPersistedState = raw;
     }
-    if (type === 'expense') openQuickExpenseModal(account, true);
-    else openTransactionModal(null, 'income', true);
-    for (const key of ['amount', 'date', 'accountId', 'title']) {
-      const input = modalForm.elements.namedItem(key);
-      if (input && draft[key]) input.value = draft[key];
-    }
+    safeStorage.removeItem(OPERATION_DRAFT_KEY);
+    operationDraft = null;
+    return 'persisted-operation';
+  }
+
+  function homeExpenseCategories(selected) {
+    const categories = expenseCategoryList();
+    const latest = state.transactions.filter(tx => tx.type === 'expense')
+      .sort((a, b) => String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)));
+    const known = new Set(categories.map(([key]) => key));
+    const recent = [...new Set([selected, ...latest.map(tx => tx.category), 'groceries', 'cafes', 'transport'].filter(key => known.has(key)))].slice(0, 4);
+    return `<div class="ios-operation-categories"><span>Недавние категории</span><div class="expense-category-grid category-favorites">
+      ${recent.map(key => quickCategoryButton(key, categories.find(([id]) => id === key)[1], selected)).join('')}</div></div>`;
+  }
+
+  function openHomeOperation(type, accountHint = '') {
+    const saved = operationDraft || readOperationDraft();
+    operationDraft = saved?.id && saved.common && saved.byType
+      ? saved : { id: uid(), common: { amount: '', date: todayISO(), accountId: '' }, byType: {} };
+    operationDraft.type = type;
+    const data = operationDraft.byType[type] || {};
+    const { amount, date, accountId } = operationDraft.common;
+    const source = state.accounts.find(account => account.id === (accountHint || accountId))
+      || (type === 'expense' && state.accounts.find(account => account.id === state.profile.lastExpenseAccountId))
+      || getDefaultAccount();
+    const selected = data.category || (type === 'expense' && expenseCategoryList().some(([key]) => key === state.profile.lastExpenseCategory) ? state.profile.lastExpenseCategory : '');
+    const transfer = type === 'transfer';
+    openModal('Новая операция', `
+      <div class="ios-segments" aria-label="Тип операции">${OPERATION_MODES.map(([mode, label]) => `<button type="button" data-ios-operation="${mode}" aria-pressed="${mode === type}">${label}</button>`).join('')}</div>
+      <label class="field ios-operation-sum">Сумма, ₽<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="18" required placeholder="0,00" value="${escapeHtml(amount || '')}"></label>
+      <label class="field"><span class="ios-form-label">${headingIcon('calendar', 'Дата')}</span><input name="date" type="date" value="${escapeHtml(date || todayISO())}" required></label>
+      <label class="field"><span class="ios-form-label">${headingIcon('wallet', transfer ? 'Со счёта' : 'Счёт')}</span><select name="accountId" required>${accountOptions(source.id, true)}</select></label>
+      ${transfer ? `<label class="field"><span class="ios-form-label">${headingIcon('transfer', 'На счёт')}</span><select name="targetAccountId" required></select></label><p class="ios-notice">Перевод не входит в доходы и расходы.</p>`
+        : `${type === 'expense' ? homeExpenseCategories(selected) : ''}
+          <label class="field"><span class="ios-form-label">${headingIcon('layers', type === 'expense' ? 'Все категории' : 'Категория')}</span><select name="category" required><option value="">Выбрать категорию</option>${categoryOptions(type, selected)}</select></label>`}
+      <button class="ios-shortcut" type="button" id="operationFieldsToggle" aria-expanded="false" aria-controls="operationFields">${uiIcon('note')}<span>Комментарий и детали</span>${uiIcon('arrow')}</button><div id="operationFields" hidden>
+        <label class="field">Комментарий<input name="title" value="${escapeHtml(data.title || '')}"></label>
+        ${transfer ? '' : `<label class="field">Проект<select name="projectId">${projectOptions(data.projectId || '')}</select></label>
+          <label class="field">Примечание<textarea name="notes">${escapeHtml(data.notes || '')}</textarea></label>
+          ${type === 'expense' ? `<label class="field">Обязательность<select name="necessity">${[['unknown','Не указано'],['required','Обязательная'],['optional','Необязательная']].map(([key,label]) => `<option value="${key}" ${data.necessity === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+          <label class="field">Контекст<select name="scope"><option value="personal">Личная</option><option value="work" ${data.scope === 'work' ? 'selected' : ''}>Рабочая</option></select></label>` : ''}`}
+      </div><p id="homeOperationError" role="alert"></p>`, saveHomeOperation, { submitText: 'Добавить операцию', dialogClass: 'ios-operation-modal ios-home-operation' });
+
+    $('#operationFieldsToggle').addEventListener('click', event => {
+      const fields = $('#operationFields');
+      fields.hidden = !fields.hidden;
+      event.currentTarget.setAttribute('aria-expanded', String(!fields.hidden));
+    });
+
+    const rebuildTargets = previous => {
+      const field = modalForm.elements.targetAccountId;
+      if (!field) return;
+      const options = state.accounts.filter(account => account.id !== modalForm.elements.accountId.value);
+      field.innerHTML = '<option value="">Выбрать счёт</option>' + options.map(account => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name)}</option>`).join('');
+      field.value = options.some(account => account.id === previous) ? previous : options.length === 1 ? options[0].id : '';
+    };
+    rebuildTargets(data.targetAccountId);
+    modalForm.elements.accountId.addEventListener('change', () => { rebuildTargets(modalForm.elements.targetAccountId?.value); captureOperationDraft(); });
+    const selectCategory = id => {
+      modalForm.elements.category.value = id;
+      $$('[data-expense-category]', modalBody).forEach(button => button.classList.toggle('active', button.dataset.expenseCategory === id));
+      captureOperationDraft();
+    };
+    modalForm.elements.category?.addEventListener('change', event => selectCategory(event.target.value));
+    $$('[data-expense-category]', modalBody).forEach(button => button.addEventListener('click', () => selectCategory(button.dataset.expenseCategory)));
     $$('[data-ios-operation]', modalBody).forEach(button => button.addEventListener('click', () => {
       if (button.dataset.iosOperation === type) return;
-      const data = Object.fromEntries(new FormData(modalForm));
-      closeModal();
-      openHomeOperation(button.dataset.iosOperation, data);
+      captureOperationDraft();
+      openHomeOperation(button.dataset.iosOperation);
     }));
+    updateOperationViewport();
+    modalForm.elements.amount.focus({ preventScroll: true });
+    captureOperationDraft();
   }
 
-  function openQuickExpenseModal(preferredAccountId = '', homeOperation = false) {
+  window.AlexanderOSOperations = { open: openHomeOperation };
+
+  function updateOperationViewport() {
+    if (!modal.classList.contains('ios-home-operation')) return;
+    const viewport = window.visualViewport;
+    modal.style.setProperty('--operation-viewport', (viewport?.height || innerHeight) + 'px');
+    modal.style.setProperty('--operation-top', (viewport?.offsetTop || 0) + 'px');
+  }
+
+  modalBody.addEventListener('input', () => { if (modal.classList.contains('ios-home-operation')) captureOperationDraft(); });
+  modalBody.addEventListener('change', () => { if (modal.classList.contains('ios-home-operation')) captureOperationDraft(); });
+  window.visualViewport?.addEventListener('resize', updateOperationViewport);
+  window.visualViewport?.addEventListener('scroll', updateOperationViewport);
+
+  function openQuickExpenseModal() {
     const initialCategory = expenseCategoryList().some(([id]) => id === state.profile.lastExpenseCategory) ? state.profile.lastExpenseCategory : 'groceries';
-    openModal(homeOperation ? 'Новая операция' : 'Быстрый расход', `
-      ${homeOperation ? operationModeMarkup('expense') : ''}
+    openModal('Быстрый расход', `
       <div class="quick-expense-form">
         <div class="quick-amount-wrap"><span>−</span><input id="quickExpenseAmount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="0"><b>₽</b></div>
         <div class="quick-amounts"><button type="button" data-add-amount="100">+100</button><button type="button" data-add-amount="500">+500</button><button type="button" data-add-amount="1000">+1 000</button></div>
         <input type="hidden" name="category" id="quickExpenseCategory" value="${escapeHtml(initialCategory)}">
         <div class="field"><label>Категория</label><div id="quickCategoryArea">${quickExpenseCategoryMarkup(initialCategory)}</div></div>
         <div class="form-grid">
-          <div class="field"><label>Счёт</label><select name="accountId">${accountOptions(preferredAccountId || state.profile.lastExpenseAccountId || '')}</select></div>
+          <div class="field"><label>Счёт</label><select name="accountId">${accountOptions(state.profile.lastExpenseAccountId || '')}</select></div>
           <div class="field"><label>Дата</label><input name="date" type="date" value="${todayISO()}"></div>
         </div>
         <div class="field"><label>Комментарий <small>необязательно</small></label><input name="title" placeholder="Например, кредит или такси"></div>
-        ${homeOperation ? '' : `<button class="quick-more-actions" type="button" id="openOtherActions">Доход, задача или проект</button>`}
+        <button class="quick-more-actions" type="button" id="openOtherActions">Доход, задача или проект</button>
       </div>
     `, form => {
       const data = Object.fromEntries(new FormData(form));
@@ -3204,7 +3218,7 @@
       state.profile.lastExpenseCategory = category;
       state.profile.lastExpenseAccountId = transaction.accountId;
       return true;
-    }, { submitText: homeOperation ? 'Добавить операцию' : 'Сохранить расход', dialogClass: homeOperation ? 'ios-operation-modal' : '' });
+    }, { submitText: 'Сохранить расход' });
 
     const bindCategoryArea = () => {
       const area = $('#quickCategoryArea');
@@ -3266,7 +3280,7 @@
     $$('[data-quick]', modalBody).forEach(button => button.addEventListener('click', () => {
       const action = button.dataset.quick;
       closeModal();
-      if (action === 'income') openTransactionModal(null, 'income');
+      if (action === 'income') openHomeOperation('income');
       if (action === 'expense') openQuickExpenseModal();
       if (action === 'task') openTaskModal();
       if (action === 'project') openProjectModal();
@@ -3291,22 +3305,25 @@
   }
 
   function openModal(title, body, action, options = {}) {
-    modal.classList.remove('quick-add-dialog', 'ios-operation-modal');
-    if (options.dialogClass) modal.classList.add(options.dialogClass);
+    modal.classList.remove('quick-add-dialog', 'ios-operation-modal', 'ios-home-operation');
+    if (options.dialogClass) modal.classList.add(...options.dialogClass.split(' '));
     modalTitle.textContent = title;
     modalBody.innerHTML = body;
     modalAction = action;
     modalActions.hidden = Boolean(options.hideActions);
     modalSubmit.textContent = options.submitText || 'Сохранить';
-    lockBodyForModal();
-    if (!modal.open) modal.showModal();
+    if (!modal.open) { lockBodyForModal(); modal.showModal(); }
     modalBody.scrollTop = 0;
   }
 
   function closeModal() {
+    if (modal.classList.contains('ios-home-operation')) {
+      operationDraft = null;
+      safeStorage.removeItem(OPERATION_DRAFT_KEY);
+    }
     modalAction = null;
     modalForm.reset();
-    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog', 'ios-operation-modal');
+    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog', 'ios-operation-modal', 'ios-home-operation');
     if (modal.open) modal.close();
     unlockBodyForModal();
   }
@@ -3317,9 +3334,9 @@
     return `<option value="">Без проекта</option>${state.projects.map(project => `<option value="${project.id}" ${selectedId === project.id ? 'selected' : ''}>${escapeHtml(project.name)}</option>`).join('')}`;
   }
 
-  function accountOptions(selectedId = '') {
+  function accountOptions(selectedId = '', precise = false) {
     const selected = selectedId || getDefaultAccount().id;
-    return state.accounts.map(account => `<option value="${account.id}" ${selected === account.id ? 'selected' : ''}>${escapeHtml(account.name)} · ${money(account.balance)}</option>`).join('');
+    return state.accounts.map(account => `<option value="${escapeHtml(account.id)}" ${selected === account.id ? 'selected' : ''}>${escapeHtml(account.name)} · ${precise ? dashboardMoney.format(account.balance) + ' ₽' : money(account.balance)}</option>`).join('');
   }
 
   function openTaskModal(item = null) {
@@ -3381,27 +3398,21 @@
 
   function categoryOptions(type, selected = '') {
     const list = type === 'income' ? INCOME_CATEGORIES : expenseCategoryList();
-    return list.map(([value, label]) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`).join('');
+    return list.map(([value, label]) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
   }
 
-  function openTransactionModal(item = null, presetType = 'expense', homeOperation = false) {
+  function openTransactionModal(item = null, presetType = 'expense') {
     const type = item?.type || presetType;
-    openModal(homeOperation ? 'Новая операция' : item ? 'Изменить операцию' : type === 'income' ? 'Новый доход' : 'Новый расход', `
-      ${homeOperation ? operationModeMarkup(type) : ''}
-      <div class="form-grid ios-operation-amount">
-        <div class="field" ${homeOperation ? 'hidden' : ''}><label>Тип</label><select name="type" id="transactionType"><option value="expense" ${type === 'expense' ? 'selected' : ''}>Расход</option><option value="income" ${type === 'income' ? 'selected' : ''}>Доход</option></select></div>
+    openModal(item ? 'Изменить операцию' : type === 'income' ? 'Новый доход' : 'Новый расход', `
+      <div class="form-grid">
+        <div class="field"><label>Тип</label><select name="type" id="transactionType"><option value="expense" ${type === 'expense' ? 'selected' : ''}>Расход</option><option value="income" ${type === 'income' ? 'selected' : ''}>Доход</option></select></div>
         <div class="field"><label>Сумма, ₽</label><input name="amount" type="number" min="0.01" step="0.01" required value="${item?.amount ?? ''}" inputmode="decimal"></div>
       </div>
-      ${homeOperation ? `<div class="field"><label class="ios-form-label" for="iosOperationDate">${headingIcon('calendar','Дата')}</label><input id="iosOperationDate" name="date" type="date" value="${todayISO()}" required></div>
-        <div class="field"><label class="ios-form-label" for="iosOperationAccount">${headingIcon('wallet','Счёт')}</label><select id="iosOperationAccount" name="accountId">${accountOptions(getDefaultAccount().id)}</select></div>
-        <div class="field"><label class="ios-form-label" for="transactionCategory">${headingIcon('layers','Категория')}</label><select id="transactionCategory" name="category">${categoryOptions(type, 'salary')}</select></div>
-        <div class="field"><label class="ios-form-label" for="iosOperationTitle">${headingIcon('note','Комментарий')}</label><input id="iosOperationTitle" name="title" placeholder="Необязательно"></div>
-        <details class="ios-legacy"><summary>Проект и дополнительные сведения</summary>` : `      <div class="field"><label>Название</label><input name="title" required value="${escapeHtml(item?.title || '')}" placeholder="Например, продукты или зарплата"></div>
+      <div class="field"><label>Название</label><input name="title" required value="${escapeHtml(item?.title || '')}" placeholder="Например, продукты или зарплата"></div>
       <div class="form-grid">
         <div class="field"><label>Категория</label><select name="category" id="transactionCategory">${categoryOptions(type, item?.category || (type === 'income' ? 'salary' : 'groceries'))}</select></div>
         <div class="field"><label>Дата</label><input name="date" type="date" value="${item?.date || todayISO()}"></div>
       </div>
-`}
       <div id="expenseDetails" ${type === 'income' ? 'hidden' : ''}>
         <div class="form-grid">
           <div class="field"><label>Характер траты</label><select name="necessity"><option value="required" ${item?.necessity === 'required' ? 'selected' : ''}>Обязательная</option><option value="optional" ${!item || item?.necessity !== 'required' ? 'selected' : ''}>Необязательная</option></select></div>
@@ -3409,13 +3420,11 @@
         </div>
       </div>
       <div class="field"><label>Связать с проектом</label><select name="projectId">${projectOptions(item?.projectId || '')}</select></div>
-      ${homeOperation ? '' : `<div class="field"><label>Счёт</label><select name="accountId">${accountOptions(item?.accountId || getDefaultAccount().id)}</select><small>Доход пополнит выбранный счёт, расход уменьшит его баланс.</small></div>`}
+      <div class="field"><label>Счёт</label><select name="accountId">${accountOptions(item?.accountId || getDefaultAccount().id)}</select><small>Доход пополнит выбранный счёт, расход уменьшит его баланс.</small></div>
       <div class="field"><label>Комментарий</label><textarea name="notes" placeholder="На что именно или откуда доход">${escapeHtml(item?.notes || '')}</textarea></div>
-      ${homeOperation ? '</details>' : ''}
     `, form => {
       const data = Object.fromEntries(new FormData(form));
       data.amount = Number(data.amount || 0);
-      if (homeOperation && !data.title.trim()) data.title = categoryLabel(data.category);
       if (!data.title.trim() || data.amount <= 0) return false;
       if (data.type === 'income') { data.necessity = ''; data.scope = ''; }
       const candidate = { id: item?.id || uid(), ...data, createdAt: item?.createdAt || new Date().toISOString() };
@@ -3429,7 +3438,7 @@
         applyTransactionToAccount(candidate, 1);
       }
       return true;
-    }, { submitText: homeOperation ? 'Добавить операцию' : 'Сохранить', dialogClass: homeOperation ? 'ios-operation-modal' : '' });
+    });
     $('#transactionType').addEventListener('change', event => {
       const select = $('#transactionCategory');
       select.innerHTML = categoryOptions(event.target.value, event.target.value === 'income' ? 'salary' : 'groceries');
@@ -4008,41 +4017,6 @@
     });
   }
 
-  function openHomePreferences() {
-    const layout = dashboardLayout();
-    openModal('Настройка главной', `
-      <div class="settings-help-card">
-        <b>Расположение финансовых блоков</b>
-        <p>Выбери, что показывать в большой карточке и в двух компактных карточках. Один показатель нельзя поставить дважды.</p>
-      </div>
-      <div class="dashboard-slot-preview">
-        <div class="dashboard-slot-preview-hero">Большая карточка</div>
-        <div>Левая карточка</div><div>Правая карточка</div>
-      </div>
-      <div class="field"><label>Большая карточка</label><select name="dashboardHeroMetric">${dashboardMetricOptionsMarkup(layout.hero)}</select></div>
-      <div class="form-grid">
-        <div class="field"><label>Левая карточка</label><select name="dashboardLeftMetric">${dashboardMetricOptionsMarkup(layout.left)}</select></div>
-        <div class="field"><label>Правая карточка</label><select name="dashboardRightMetric">${dashboardMetricOptionsMarkup(layout.right)}</select></div>
-      </div>
-      <div class="dashboard-metric-guide">
-        <p><b>Общий капитал</b><span>Все счета минус открытые долги.</span></p>
-        <p><b>Финансовая подушка</b><span>Только счета с назначением «Финансовая подушка».</span></p>
-        <p><b>Цель дохода</b><span>Доходы текущего месяца относительно плана.</span></p>
-      </div>
-    `, form => {
-      const data = Object.fromEntries(new FormData(form));
-      const values = [data.dashboardHeroMetric, data.dashboardLeftMetric, data.dashboardRightMetric];
-      if (new Set(values).size !== 3) {
-        alert('Выбери три разных показателя, чтобы на главной не было повторов.');
-        return false;
-      }
-      state.profile.dashboardHeroMetric = data.dashboardHeroMetric;
-      state.profile.dashboardLeftMetric = data.dashboardLeftMetric;
-      state.profile.dashboardRightMetric = data.dashboardRightMetric;
-      return true;
-    });
-  }
-
   function openAppearanceSettings() {
     openModal('Внешний вид', `
       <p class="modal-description">Пять тем используют одну систему контрастов, поэтому текст, поля и кнопки остаются читаемыми.</p>
@@ -4264,7 +4238,6 @@
 
         <section class="settings-list card exact-settings-list">
           <button class="settings-row" type="button" id="securitySettings"><i class="settings-icon">◇</i><span>Безопасность<small>${securityStatus} · автоблокировка</small></span><b>›</b></button>
-          <button class="settings-row" type="button" id="homePreferences"><i class="settings-icon">⌂</i><span>Главная страница<small>Настроить расположение финансовых блоков</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="financePreferences"><i class="settings-icon">▥</i><span>Финансы и цели<small>Доход по месяцам, капитал, подушка и лимит</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="notificationSettings"><i class="settings-icon">♢</i><span>Уведомления<small>${notificationStatus}</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="budgetSettings"><i class="settings-icon">◷</i><span>Деньги до зарплаты<small>Дата зарплаты и дневной лимит</small></span><b>›</b></button>
@@ -4296,7 +4269,6 @@
 
     $('#profileSettings')?.addEventListener('click', openProfileSettings);
     $('#securitySettings')?.addEventListener('click', openSecuritySettings);
-    $('#homePreferences')?.addEventListener('click', openHomePreferences);
     $('#financePreferences')?.addEventListener('click', openFinancePreferences);
     $('#lockNow')?.addEventListener('click', () => lockApp());
     $('#openKnowledgeBase')?.addEventListener('click', openKnowledgeBase);
@@ -4600,12 +4572,13 @@ ${JSON.stringify(state, null, 2)}
   }
 
   async function exportChatGPTData() {
+    const report = createChatGPTReport();
+    const exported = await shareOrDownloadFile(`alexander-os-chatgpt-${todayISO()}.md`, report, 'text/markdown');
+    if (!exported) return;
     state.profile.lastChatGPTExport = todayISO();
     saveState();
-    const report = createChatGPTReport();
-    await shareOrDownloadFile(`alexander-os-chatgpt-${todayISO()}.md`, report, 'text/markdown');
     if (currentScreen === 'settings') renderSettings();
-    toast('Отчёт для ChatGPT подготовлен');
+    toast('Отчёт подготовлен. Прикрепи файл в чате управляющего.');
   }
 
   async function importData(event) {
@@ -4629,17 +4602,24 @@ ${JSON.stringify(state, null, 2)}
       const confirmed = confirm(`Импорт полностью заменит текущие данные приложения.\n\nВ файле: ${summary}.\n\nПродолжить?`);
       if (!confirmed) return;
 
-      safeStorage.setItem('alexander_os_pre_import_backup', JSON.stringify(createBackupPayload(state)));
+      const previous = state;
+      if (!safeStorage.setItem('alexander_os_pre_import_backup', JSON.stringify(createBackupPayload(previous)))) {
+        throw new Error('Не удалось создать резервную копию перед импортом.');
+      }
       state = normalizeState(clone(backupData));
       state.version = 14.3;
-      safeStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (!safeStorage.setItem(STORAGE_KEY, JSON.stringify(state))) {
+        state = previous;
+        throw new Error('Не удалось сохранить импорт. Предыдущие данные остаются на устройстве.');
+      }
+      lastPersistedState = safeStorage.getItem(STORAGE_KEY);
       financeSelectedMonth = `${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}`;
       applyTheme();
       render();
       toast(`Восстановлено: ${summary}`);
     } catch (error) {
       console.error(error);
-      alert(error?.message?.includes('Wrong password') ? 'Неверный пароль или файл повреждён.' : 'Не удалось импортировать файл. Выбери JSON или .aos, скачанный через «Экспорт данных» в Alexander OS.');
+      alert(error?.message?.includes('Wrong password') ? 'Неверный пароль или файл повреждён.' : error?.message?.startsWith('Не удалось') ? error.message : 'Не удалось импортировать файл. Выбери JSON или .aos, скачанный через «Экспорт данных» в Alexander OS.');
     } finally {
       input.value = '';
     }
@@ -4647,18 +4627,21 @@ ${JSON.stringify(state, null, 2)}
 
   $('#profileSettingsTrigger')?.addEventListener('click', openSettingsModal);
 
-  $$('.nav-item[data-screen]').forEach(button => button.addEventListener('click', () => switchScreen(button.dataset.screen)));
+  $$('.nav-item[data-screen]').forEach(button => button.addEventListener('click', () => {
+    if (button.dataset.screen === 'growth') goalView = 'goals';
+    switchScreen(button.dataset.screen);
+  }));
 
   modalForm.addEventListener('submit', event => {
     event.preventDefault();
-    if (!modalForm.reportValidity()) return;
+    if (!modal.open || !modalAction || !modalForm.reportValidity()) return;
     try {
       const ok = modalAction?.(modalForm);
       if (ok === false) return;
-      saveState();
+      if (ok !== 'persisted-operation') saveState();
       closeModal();
       render();
-      toast('Сохранено');
+      toast(ok === 'persisted-operation' ? 'Сохранено на устройстве · Google Таблицы: ожидает проверки' : 'Сохранено');
     } catch (error) {
       console.error(error);
       alert('Не удалось сохранить запись. Проверь данные.');
@@ -4674,7 +4657,7 @@ ${JSON.stringify(state, null, 2)}
   $('#globalAdd').addEventListener('click', handleGlobalAdd);
   $('#floatingAdd')?.addEventListener('click', handleGlobalAdd);
 
-  const floatingAddScreens = new Set(['dashboard', 'finance', 'tasks', 'projects', 'growth']);
+  const floatingAddScreens = new Set(['finance', 'tasks', 'projects', 'growth']);
   let floatingVisible = false;
   let floatingFrame = 0;
   let floatingShowAt = Number.POSITIVE_INFINITY;
