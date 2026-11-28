@@ -374,11 +374,11 @@ try {
   const navHeights = await js(`(() => {
     const nav = document.querySelector('.bottom-nav');
     const mobile = nav.getBoundingClientRect().height;
-    nav.style.setProperty('--ios-nav-safe-bottom', '0px');
+    document.documentElement.style.setProperty('--ios-nav-safe-bottom', '0px');
     const base = nav.getBoundingClientRect().height;
-    nav.style.setProperty('--ios-nav-safe-bottom', '34px');
+    document.documentElement.style.setProperty('--ios-nav-safe-bottom', '34px');
     const withInset = nav.getBoundingClientRect().height;
-    nav.style.removeProperty('--ios-nav-safe-bottom');
+    document.documentElement.style.removeProperty('--ios-nav-safe-bottom');
     return [base, withInset, mobile];
   })()`);
   assert.deepEqual(navHeights, [54, 85, 85], 'compact tab bar with and without an iOS bottom inset');
@@ -401,6 +401,37 @@ try {
     assert.equal(await js("document.querySelector('#modal').open"), true);
     await click('#modalClose');
     assert.equal(await js("document.querySelectorAll('#app details').length"), 0, screen);
+    if (screen === 'growth') {
+      await js(`(() => {
+        const list = document.querySelector('.ios-goal-list');
+        const sample = list.firstElementChild;
+        for (let i = 0; i < 3; i++) {
+          const card = sample.cloneNode(true);
+          card.dataset.qaScrollCard = '';
+          list.append(card);
+        }
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      })()`);
+      assert.ok(await js('window.scrollY > 0'));
+      await waitTime(160);
+      const bottom = await js(`(() => {
+        const main = document.querySelector('#app');
+        const nav = document.querySelector('.bottom-nav');
+        return {
+          gap: nav.getBoundingClientRect().top - main.lastElementChild.getBoundingClientRect().bottom,
+          shellPadding: getComputedStyle(document.querySelector('.app-shell')).paddingBottom,
+          contentPadding: parseFloat(getComputedStyle(main).paddingBottom),
+          navHeight: nav.getBoundingClientRect().height,
+          overscroll: getComputedStyle(document.documentElement).overscrollBehaviorY
+        };
+      })()`);
+      assert.equal(bottom.shellPadding, '0px');
+      assert.equal(bottom.contentPadding - bottom.navHeight, 12);
+      assert.equal(bottom.overscroll, 'none');
+      assert.ok(bottom.gap >= 11 && bottom.gap <= 16, JSON.stringify(bottom));
+      await shot('goals-scroll-bottom');
+      await js("document.querySelectorAll('[data-qa-scroll-card]').forEach(card => card.remove()); window.scrollTo(0, 0)");
+    }
     await shot('review-' + screen);
     geometry.push([screen,layout]);
   }

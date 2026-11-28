@@ -14,6 +14,10 @@
   --ios-inset: #0b120e;
   --ios-lime-ink: #101907;
   --ios-positive: #b7fb55;
+  --ios-nav-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ios-nav-button-height: 48px;
+  --ios-nav-bottom-padding: max(3px, var(--ios-nav-safe-bottom));
+  --ios-nav-height: calc(3px + var(--ios-nav-button-height) + var(--ios-nav-bottom-padding));
 }
 :root[data-theme="light"] {
   --ios-red: #a9233c;
@@ -28,8 +32,13 @@
   --ios-inset: #dce9da;
   --ios-positive: #356e15;
 }
+html, body {
+  background-color: var(--ios-canvas) !important;
+  overscroll-behavior-y: none;
+}
 .app-shell {
   background: radial-gradient(ellipse 90% 380px at 45% 0%, #10221766, transparent 100%), var(--ios-canvas) !important;
+  padding-bottom: 0 !important;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 :root[data-theme="light"] .app-shell { background: var(--ios-canvas) !important; }
@@ -60,13 +69,13 @@ body[data-screen="assistant"] .topbar h1 { font-size: 20px !important; }
 body[data-screen="assistant"] .brand-line, body[data-screen="assistant"] .topbar .eyebrow { display: none; }
 body[data-screen] .content {
   padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)) !important;
+  padding-bottom: calc(var(--ios-nav-height) + 12px) !important;
 }
 body[data-screen] .bottom-nav {
-  --ios-nav-safe-bottom: env(safe-area-inset-bottom, 0px);
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   gap: 0 !important;
   min-height: 0 !important;
-  padding: 2px max(4px, env(safe-area-inset-right)) max(3px, var(--ios-nav-safe-bottom)) max(4px, env(safe-area-inset-left)) !important;
+  padding: 2px max(4px, env(safe-area-inset-right)) var(--ios-nav-bottom-padding) max(4px, env(safe-area-inset-left)) !important;
   border-radius: 0 !important;
   border-top-color: var(--ios-border) !important;
   background: color-mix(in srgb, var(--ios-canvas) 94%, var(--ios-muted)) !important;
@@ -74,8 +83,8 @@ body[data-screen] .bottom-nav {
 }
 body[data-screen] .bottom-nav .nav-item {
   display: flex !important;
-  height: 48px !important;
-  min-height: 48px !important;
+  height: var(--ios-nav-button-height) !important;
+  min-height: var(--ios-nav-button-height) !important;
   gap: 0 !important;
   padding: 0 2px !important;
   color: var(--ios-muted) !important;
