@@ -1,4 +1,4 @@
-const CACHE = 'alexander-os-v15-8-tasks-weekly';
+const CACHE = 'alexander-os-v15-8-home2';
 const ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,13 @@ const ASSETS = [
   './senyaav-ai-v157.css?v=15.8.0',
   './motion-v155.css?v=15.8.0',
   './senyaav-ai-v157.js?v=15.8.0',
-  './app.js?v=15.8.0',
+  './app.js?v=15.8.0-home2',
+  './brand-theme.css?v=15.8.0-home2',
+  './brand-sheets.js?v=15.8.0-brand1',
+  './assets/home/imgA.svg',
+  './assets/home/imgIconEye.svg',
+  './assets/home/imgIconPlus.svg',
+  './assets/home/imgIconSheets.svg',
   './tasks-weekly.css?v=15.8.0',
   './runtime-v155.js?v=15.8.0',
   './manifest.webmanifest?v=15.8.0',

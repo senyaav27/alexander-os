@@ -1225,11 +1225,11 @@
     applyTheme();
     $('#todayLabel').textContent = fullDate();
     document.body.dataset.screen = currentScreen;
-    const titles = { dashboard: 'Главная', tasks: 'Задачи', finance: 'Финансы', life: 'Life Map', projects: 'Проекты', growth: 'Прогресс' };
+    const titles = { dashboard: 'Главная', tasks: 'План', finance: 'Финансы', life: 'Life Map', projects: 'Проекты', growth: 'Цели' };
     $('#screenTitle').textContent = titles[currentScreen] || 'Главная';
     // Защита от старой закэшированной разметки V12, где Life был добавлен в меню дважды.
     $$('.bottom-nav .nav-item[data-screen="life"]').forEach(button => button.remove());
-    const activeNavScreen = currentScreen === 'life' ? 'tasks' : currentScreen;
+    const activeNavScreen = ['life', 'projects'].includes(currentScreen) ? 'tasks' : currentScreen;
     $$('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.screen === activeNavScreen));
     const renderer = { dashboard: renderDashboard, tasks: renderTasks, finance: renderFinance, life: renderLifeMap, projects: renderProjects, growth: renderGrowth }[currentScreen] || renderDashboard;
     setFloatingAddVisible(false);
@@ -1374,6 +1374,55 @@
     return DASHBOARD_METRIC_OPTIONS.map(([value, label]) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`).join('');
   }
 
+  const dashboardMoney = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+  const dashboardSignedMoney = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
+  let dashboardBalancesHidden = false;
+  let dashboardDetailsOpen = false;
+
+  function dashboardOverview(analytics) {
+    const now = new Date();
+    const todayIncome = sumTransactions('income', startOfDay(now), endOfToday(now));
+    const balanceText = value => dashboardBalancesHidden ? '••••' : dashboardMoney.format(value) + ' ₽';
+    const signedMoney = value => dashboardSignedMoney.format(value) + ' ₽';
+    const target = Number(state.profile.cushionTarget);
+    const progress = target > 0 ? Math.max(0, Math.min(100, Math.round(analytics.cushion / target * 100))) : 0;
+    const accounts = getCushionAccounts();
+    const breakdown = accounts.map(account => escapeHtml(account.name) + ' ' + balanceText(account.balance)).join(' · ');
+    const visibilityLabel = dashboardBalancesHidden ? 'Показать балансы' : 'Скрыть балансы';
+
+    return `
+      <section class="home-overview-card home-balances" aria-label="Балансы">
+        <div class="home-overview-row">
+          <div><small>Основной баланс</small><strong class="home-main-amount">${balanceText(getDefaultAccount().balance)}</strong></div>
+          <button type="button" id="homeBalanceVisibility" class="home-overview-icon" aria-label="${visibilityLabel}" aria-pressed="${dashboardBalancesHidden}"><img src="assets/home/imgIconEye.svg" width="22" height="22" alt=""></button>
+        </div>
+        <div class="home-overview-metrics home-overview-divider">
+          <div><small>Всего на счетах</small><strong>${balanceText(analytics.assets)}</strong></div>
+          <div><small>Подушка</small><strong class="home-positive">${balanceText(analytics.cushion)}</strong></div>
+        </div>
+        ${breakdown && !dashboardBalancesHidden ? `<p class="home-reserve-accounts">${breakdown}</p>` : ''}
+        ${target > 0 && !dashboardBalancesHidden ? `<div class="home-reserve-target">
+          <div class="home-overview-row"><small>Ориентир подушки</small><small class="home-positive">${dashboardMoney.format(target)} ₽ · ${progress}%</small></div>
+          <progress aria-label="Прогресс подушки" value="${progress}" max="100"></progress>
+        </div>` : ''}
+      </section>
+      <div class="home-quick-actions" role="group" aria-label="Быстрые операции">
+        <button type="button" id="homeQuickIncome"><span aria-hidden="true">+</span>Доход</button>
+        <button type="button" id="homeQuickExpense"><span aria-hidden="true">−</span>Расход</button>
+        <button type="button" id="homeQuickTransfer"><span aria-hidden="true">⇄</span>Перевод</button>
+      </div>
+      <section class="home-overview-card home-today" aria-labelledby="homeTodayTitle">
+        <h2 id="homeTodayTitle">Сегодня</h2>
+        <div class="home-overview-metrics">
+          <div><small>Доходы</small><strong>${signedMoney(todayIncome)}</strong></div>
+          <div><small>Расходы</small><strong>${signedMoney(-analytics.todayExpense)}</strong></div>
+        </div>
+        <div class="home-overview-row home-overview-divider"><small>Разница за день</small>
+          <strong class="${todayIncome >= analytics.todayExpense ? 'home-positive' : 'home-negative'}">${signedMoney(todayIncome - analytics.todayExpense)}</strong>
+        </div>
+      </section>`;
+  }
+
   function renderDashboard() {
     const analytics = getFinanceAnalytics();
     const mainTasks = state.tasks
@@ -1381,8 +1430,6 @@
       .sort((a, b) => ({ high: 0, medium: 1, low: 2 }[a.priority] ?? 1) - ({ high: 0, medium: 1, low: 2 }[b.priority] ?? 1) || (a.due || '9999').localeCompare(b.due || '9999'))
       .slice(0, 3);
     const upcoming = openObligations().filter(item => item.dueDate && dateInRange(item.dueDate, new Date(), addDays(new Date(), 14))).sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 3);
-    const greetingHour = new Date().getHours();
-    const greeting = greetingHour < 12 ? 'Доброе утро' : greetingHour < 18 ? 'Добрый день' : 'Добрый вечер';
     const layout = dashboardLayout();
     const heroMetric = dashboardMetricData(layout.hero, analytics);
     const leftMetric = dashboardMetricData(layout.left, analytics);
@@ -1391,11 +1438,15 @@
     const secondHabit = state.habits.find(habit => habit.id !== featuredHabit?.id && /спорт|зал|трен/i.test(habit.title)) || state.habits.find(habit => habit.id !== featuredHabit?.id);
 
     app.innerHTML = `
-      <section class="home-welcome premium-home-welcome">
-        <small>Сегодня, ${dateText(todayISO())}</small>
-        <h2>${greeting}, ${escapeHtml(state.profile.name || 'Пользователь')}! <span>👋</span></h2>
+      ${dashboardOverview(analytics)}
+
+      <section class="home-overview-card" aria-labelledby="homeUpcomingTitle">
+        <div class="home-overview-row"><h2 id="homeUpcomingTitle">Ближайшие действия</h2><button class="link-btn home-plan-link" type="button" data-go="tasks">План <span aria-hidden="true">›</span></button></div>
+        ${mainTasks.length ? `<div class="list compact-list">${mainTasks.map(taskItem).join('')}</div>` : '<p class="home-empty">Нет ближайших задач</p>'}
       </section>
 
+      <details id="homeAdditional" class="home-additional" ${dashboardDetailsOpen ? 'open' : ''}>
+        <summary>Дополнительно</summary>
       ${dashboardHeroMarkup(heroMetric)}
 
       <section class="home-goal-grid">
@@ -1418,15 +1469,20 @@
       </section>
 
       <section class="section compact-section">
-        <div class="section-head"><h2>Ближайшие задачи</h2><button class="link-btn" type="button" data-go="tasks">Все</button></div>
-        <div class="list compact-list">${mainTasks.length ? mainTasks.map(taskItem).join('') : empty('Главные задачи на сегодня закрыты.')}</div>
-      </section>
-
-      <section class="section compact-section">
         <div class="section-head"><h2>Ближайшие платежи</h2><button class="link-btn" type="button" data-go="finance">Все</button></div>
         <div class="list compact-list">${upcoming.length ? upcoming.map(obligationItem).join('') : empty('На ближайшие 14 дней платежей нет.')}</div>
       </section>
+      </details>
     `;
+    $('#homeAdditional').addEventListener('toggle', event => { dashboardDetailsOpen = event.currentTarget.open; });
+    $('#homeBalanceVisibility').addEventListener('click', () => {
+      dashboardBalancesHidden = !dashboardBalancesHidden;
+      renderDashboard();
+      $('#homeBalanceVisibility').focus();
+    });
+    $('#homeQuickIncome').addEventListener('click', () => openTransactionModal(null, 'income'));
+    $('#homeQuickExpense').addEventListener('click', () => openQuickExpenseModal(getDefaultAccount().id));
+    $('#homeQuickTransfer').addEventListener('click', () => window.AlexanderOSV155.openAccountFlow(getDefaultAccount().id, 'transfer'));
     bindCommon();
     bindFinanceActions();
     bindStrategicModules();
@@ -1620,6 +1676,7 @@
 
     const tabBar = `<section class="tabs task-view-tabs">
       ${[['today','Сегодня'],['plan','План'],['notes','Заметки']].map(([key,label]) => `<button class="tab ${taskFilter === key ? 'active' : ''}" type="button" data-task-filter="${key}">${label}</button>`).join('')}
+      <button class="tab" type="button" data-go="projects">Проекты</button>
     </section>`;
 
     if (taskFilter === 'notes') {
@@ -2800,7 +2857,7 @@
   }
 
   function openGlobalAdd() {
-    openOtherActionsMenu();
+    openOtherActionsMenu(currentScreen !== 'dashboard');
   }
 
   function quickCategoryButton(categoryId, label, selected, custom = false) {
@@ -2824,7 +2881,7 @@
       <div class="custom-category-list" id="customCategoryList" hidden>${custom.map(category => `<div><span><b>${escapeHtml(category.name)}</b><small>Своя категория расходов</small></span><button type="button" data-delete-custom-category="${category.id}" aria-label="Удалить ${escapeHtml(category.name)}">×</button></div>`).join('')}</div>`;
   }
 
-  function openQuickExpenseModal() {
+  function openQuickExpenseModal(preferredAccountId = '') {
     const initialCategory = expenseCategoryList().some(([id]) => id === state.profile.lastExpenseCategory) ? state.profile.lastExpenseCategory : 'groceries';
     openModal('Быстрый расход', `
       <div class="quick-expense-form">
@@ -2833,7 +2890,7 @@
         <input type="hidden" name="category" id="quickExpenseCategory" value="${escapeHtml(initialCategory)}">
         <div class="field"><label>Категория</label><div id="quickCategoryArea">${quickExpenseCategoryMarkup(initialCategory)}</div></div>
         <div class="form-grid">
-          <div class="field"><label>Счёт</label><select name="accountId">${accountOptions(state.profile.lastExpenseAccountId || '')}</select></div>
+          <div class="field"><label>Счёт</label><select name="accountId">${accountOptions(preferredAccountId || state.profile.lastExpenseAccountId || '')}</select></div>
           <div class="field"><label>Дата</label><input name="date" type="date" value="${todayISO()}"></div>
         </div>
         <div class="field"><label>Комментарий <small>необязательно</small></label><input name="title" placeholder="Например, кредит или такси"></div>
@@ -2900,11 +2957,11 @@
     $('#openOtherActions')?.addEventListener('click', () => { closeModal(); openOtherActionsMenu(); });
   }
 
-  function openOtherActionsMenu() {
+  function openOtherActionsMenu(includeFinance = true) {
     openModal('Добавить', `
       <div class="quick-sheet vnext-quick-sheet premium-quick-sheet">
-        <button type="button" class="primary-action" data-quick="expense"><span>−</span><b>Расход</b><small>Внести за несколько секунд</small><i>›</i></button>
-        <button type="button" data-quick="income"><span>＋</span><b>Доход</b><small>Зарплата, клиент или проект</small><i>›</i></button>
+        ${includeFinance ? `<button type="button" class="primary-action" data-quick="expense"><span>−</span><b>Расход</b><small>Внести за несколько секунд</small><i>›</i></button>
+        <button type="button" data-quick="income"><span>＋</span><b>Доход</b><small>Зарплата, клиент или проект</small><i>›</i></button>` : ''}
         <button type="button" data-quick="task"><span>✓</span><b>Задача</b><small>Добавить конкретное действие</small><i>›</i></button>
         <button type="button" data-quick="project"><span>▣</span><b>Проект</b><small>Клиент или собственный проект</small><i>›</i></button>
         <button type="button" data-quick="note"><span>✦</span><b>Заметка</b><small>Мысль, идея или наблюдение</small><i>›</i></button>
