@@ -400,8 +400,9 @@
   let taskSearch = '';
   let projectFilter = 'active';
   let growthRange = 'month';
-  let financeCompareCurrent = `${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}`;
-  let financeCompareBase = `${new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).getFullYear()}-${pad(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).getMonth() + 1)}`;
+  const financeStartDay = financeToday();
+  let financeCompareCurrent = monthKey(financeStartDay);
+  let financeCompareBase = monthKey(new Date(financeStartDay.getFullYear(), financeStartDay.getMonth() - 1, 1));
   let financeSelectedMonth = financeCompareCurrent;
   let modalAction = null;
 
@@ -1818,7 +1819,7 @@
     const [from, to] = periods[financeOverviewPeriod];
     const expenses = transactionsInRange('expense', from, to);
     const income = sumTransactions('income', from, to);
-    const expense = sum(expenses.map(tx => tx.amount));
+    const expense = sumTransactions('expense', from, to);
     const categories = new Map();
     const byDate = new Map();
     const groupByMonth = financeOverviewPeriod === 'year';
@@ -3190,7 +3191,7 @@
   function openHomeOperation(type, accountHint = '') {
     const saved = operationDraft || readOperationDraft();
     operationDraft = saved?.id && saved.common && saved.byType
-      ? saved : { id: uid(), common: { amount: '', date: todayISO(), accountId: '' }, byType: {} };
+      ? saved : { id: uid(), common: { amount: '', date: localISO(financeToday()), accountId: '' }, byType: {} };
     operationDraft.type = type;
     const data = operationDraft.byType[type] || {};
     const { amount, date, accountId } = operationDraft.common;
@@ -3202,7 +3203,7 @@
     openModal('Новая операция', `
       <div class="ios-segments" aria-label="Тип операции">${OPERATION_MODES.map(([mode, label]) => `<button type="button" data-ios-operation="${mode}" aria-pressed="${mode === type}">${label}</button>`).join('')}</div>
       <label class="field ios-operation-sum">Сумма, ₽<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="18" required placeholder="0,00" value="${escapeHtml(amount || '')}"></label>
-      <div class="ios-operation-context"><label class="field"><span class="ios-form-label">${headingIcon('calendar', 'Дата')}</span><input name="date" type="date" value="${escapeHtml(date || todayISO())}" required></label>
+      <div class="ios-operation-context"><label class="field"><span class="ios-form-label">${headingIcon('calendar', 'Дата')}</span><input name="date" type="date" value="${escapeHtml(date || localISO(financeToday()))}" required></label>
       <label class="field"><span class="ios-form-label">${headingIcon('wallet', transfer ? 'Со счёта' : 'Счёт')}</span><select name="accountId" required>${accountOptions(source.id, true, false)}</select></label></div>
       ${transfer ? `<label class="field"><span class="ios-form-label">${headingIcon('transfer', 'На счёт')}</span><select name="targetAccountId" required></select></label><p class="ios-notice">Перевод не входит в доходы и расходы.</p>`
         : `${type === 'expense' ? homeExpenseCategories(selected) : ''}
