@@ -168,8 +168,8 @@ try {
   await click('#homeBalanceVisibility');
 
   await click('#homeQuickIncome');
-  assert.equal(await js("document.activeElement.name"), 'amount');
-  assert.equal(await js("document.activeElement.inputMode"), 'decimal');
+  assert.equal(await js("document.activeElement.matches('input,textarea,select')"), false);
+  assert.equal(await js("document.querySelector('#modal [name=amount]').inputMode"), 'decimal');
   assert.equal(await js("Array.from(document.querySelectorAll('[data-ios-operation]')).map(x=>x.textContent).join(',')"), 'Доход,Расход,Перевод');
   await click('#modalSubmit');
   assert.equal((await state()).transactions.length, initial.transactions.length);
@@ -226,7 +226,16 @@ try {
   }
   assert.match(await getText('.finance-period-title'), /2026/);
   assert.match(await getText('.ios-category-list'), /Транспорт/);
-  assert.match(await js("Array.from(document.querySelectorAll('.ios-bars span'),x=>x.title).join(' ')"), /300 ₽/);
+  await js("const yearSlider=document.querySelector('.expense-trend-slider');yearSlider.value=9;yearSlider.dispatchEvent(new Event('input',{bubbles:true}));");
+  assert.equal(await getText('[data-trend-amount]'), '300 ₽');
+  await click('[data-ios-finance-period=day]');
+  assert.equal(await getText('[data-trend-amount]'), '250 ₽');
+  assert.equal(await js("document.querySelectorAll('#expenseTrend polyline, #expenseTrend input').length"), 0);
+  await js("const chart=document.querySelector('#expenseTrend'); chart.scrollIntoView({block:'center'})");
+  await shot('expense-trend-single');
+  await click('[data-ios-finance-period=week]');
+  assert.equal(await js("!!document.querySelector('#expenseTrend polyline')"), true);
+  await click('[data-ios-finance-period=month]');
 
   await click('[data-screen=dashboard]');
   await click('#aosSheetTrigger');
@@ -355,7 +364,7 @@ try {
     await click('#modalClose');
   }
   await click('[data-finance-tab=overview]');
-  assert.equal(await js("document.querySelectorAll('.ios-bars').length"), 1);
+  assert.equal(await js("document.querySelectorAll('#expenseTrend').length"), 1);
   assert.equal(await js("!!document.querySelector('.finance-tool-grid, #aosPlanFact, .finance-support-section, .finance-capital-panel')"), false);
   assert.equal(await js("getComputedStyle(document.querySelector('.finance-tabs')).position"), 'static');
   await js('window.scrollTo(0, document.documentElement.scrollHeight)');
@@ -394,6 +403,12 @@ try {
     assert.equal(await js("document.querySelector('#modal').open"), true, id);
     await click('#modalClose');
   }
+  assert.equal(await js("!!document.querySelector('#addTaskWeekGoal, .task-ideas-link, #openLifeMapFromTasks')"), false);
+  await click('[data-task-filter=week]');
+  assert.equal(await js("!!document.querySelector('#addTaskWeekGoal')"), true);
+  await click('#taskPrevWeek');
+  await click('#taskNextWeek');
+  await click('[data-task-filter=today]');
   await click('#iosPlanCalendar');
   assert.equal(await js("document.querySelectorAll('[data-plan-date]').length"), 7);
   await click('#modalClose');
