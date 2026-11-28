@@ -325,6 +325,70 @@ try {
   assert.equal((await state()).transactions.length, after.transactions.length);
   assert.equal(await getText('.home-today .home-overview-divider strong'), '+250 ₽');
   assert.deepEqual(exceptions, []);
+  await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await send('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 3, mobile: true });
+  const geometry = [];
+  for (const screen of ['dashboard','finance','growth','tasks','assistant']) {
+    await click('.nav-item[data-screen=' + screen + ']');
+    const layout = await js(`(() => {
+      const box = selector => { const {left,width} = document.querySelector(selector).getBoundingClientRect(); return [left,width]; };
+      return {viewport: innerWidth, shell:box('.app-shell'), header:box('.topbar'), content:box('#app'), nav:box('.bottom-nav'), scroll:document.documentElement.scrollWidth};
+    })()`);
+    for (const part of ['shell','header','content','nav']) assert.deepEqual(layout[part], [0,402], screen + ' ' + part);
+    assert.equal(layout.scroll, layout.viewport, screen + ' horizontal overflow');
+    assert.equal(await js("document.querySelector('.nav-item[aria-current=page]').dataset.screen"), screen);
+    await click('#aosSheetTrigger');
+    assert.equal(await js("document.querySelector('#aosSyncDialog').open"), true);
+    await click('#aosSyncClose');
+    await click('#globalAdd');
+    assert.equal(await js("document.querySelector('#modal').open"), true);
+    await click('#modalClose');
+    geometry.push([screen,layout]);
+  }
+  await click('.nav-item[data-screen=finance]');
+  for (const [tab,selector] of [['operations','[data-add-transaction=expense]'],['accounts','#addAccount'],['obligations','#addObligation']]) {
+    await click('[data-finance-tab=' + tab + ']');
+    await click(selector);
+    assert.equal(await js("document.querySelector('#modal').open"), true, tab);
+    await click('#modalClose');
+  }
+  await click('#iosInvestments');
+  assert.equal(await getText('#modalTitle'), 'Инвестиции');
+  await click('#modalClose');
+  await click('.nav-item[data-screen=growth]');
+  for (const [tab,selector] of [['wish','#iosAddLifeItem'],['dream','#iosAddLifeItem'],['goals','#addGoal']]) {
+    await click('[data-goal-view=' + tab + ']');
+    await click(selector);
+    assert.equal(await js("document.querySelector('#modal').open"), true, tab);
+    await click('#modalClose');
+  }
+  await click('.nav-item[data-screen=tasks]');
+  for (const id of ['health','nutrition']) {
+    await click('[data-plan-module=' + id + ']');
+    assert.equal(await js("document.querySelector('#modal').open"), true, id);
+    await click('#modalClose');
+  }
+  await click('#iosPlanCalendar');
+  assert.equal(await js("document.querySelectorAll('[data-plan-date]').length"), 7);
+  await click('#modalClose');
+  await click('[data-plan-module=notes]');
+  assert.equal(await js("document.querySelector('[data-task-filter=notes]').classList.contains('active')"), true);
+  await click('[data-task-filter=plan]');
+  assert.equal(await js("document.querySelector('#taskSearch').type"), 'search');
+  await click('[data-go=projects]');
+  assert.equal(await js('document.body.dataset.screen'), 'projects');
+  await click('.nav-item[data-screen=tasks]');
+  await click('[data-task-filter=today]');
+  await click('[data-plan-module=habits]');
+  assert.equal(await js("document.querySelector('#habitDynamics').closest('details').open"), true);
+  await click('.nav-item[data-screen=assistant]');
+  await click('#iosAssistantHistory');
+  assert.equal(await js("!!document.querySelector('.senyaav-ai-dialog[open]')"), true);
+  await js("document.querySelector('.senyaav-ai-dialog').close()");
+  await click('.nav-item[data-screen=dashboard]');
+  await shot('acceptance-home-full-width');
+  assert.deepEqual(exceptions, []);
+  console.log(JSON.stringify({geometry}));
   console.log(JSON.stringify({ result: 'passed', dayIncome: 500, dayExpense: 250, dayNet: 250, mainBefore: initial.accounts[0].balance, mainAfter: after.accounts[0].balance, mainAfterTransfer: transferred.accounts[0].balance, reserveAfterTransfer: transferred.accounts[1].balance, newTransactions: 2, sheetRows: Object.fromEntries(Object.entries(sheets).map(([tab, rows])=>[tab, rows.length-1])), environment: 'Chromium emulation and in-browser Sheets API fixture' }, null, 2));
 } finally {
   socket?.close();
