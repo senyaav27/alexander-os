@@ -360,6 +360,17 @@ try {
   assert.deepEqual(exceptions, []);
   await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await send('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 3, mobile: true });
+  const navHeights = await js(`(() => {
+    const nav = document.querySelector('.bottom-nav');
+    const mobile = nav.getBoundingClientRect().height;
+    nav.style.setProperty('--ios-nav-safe-bottom', '0px');
+    const base = nav.getBoundingClientRect().height;
+    nav.style.setProperty('--ios-nav-safe-bottom', '34px');
+    const withInset = nav.getBoundingClientRect().height;
+    nav.style.removeProperty('--ios-nav-safe-bottom');
+    return [base, withInset, mobile];
+  })()`);
+  assert.deepEqual(navHeights, [54, 85, 85], 'compact tab bar with and without an iOS bottom inset');
   const geometry = [];
   for (const screen of ['dashboard','finance','growth','tasks','assistant']) {
     await click('.nav-item[data-screen=' + screen + ']');
@@ -370,6 +381,8 @@ try {
     for (const part of ['shell','header','content','nav']) assert.deepEqual(layout[part], [0,402], screen + ' ' + part);
     assert.equal(layout.scroll, layout.viewport, screen + ' horizontal overflow');
     assert.equal(await js("document.querySelector('.nav-item[aria-current=page]').dataset.screen"), screen);
+    assert.equal(await js("document.querySelectorAll('.bottom-nav [aria-current=page]').length"), 1);
+    assert.equal(await js("[...document.querySelectorAll('.bottom-nav .nav-item')].every(button => { const rect = button.getBoundingClientRect(); return rect.width >= 44 && rect.height >= 44; })"), true);
     await click('#aosSheetTrigger');
     assert.equal(await js("document.querySelector('#aosSyncDialog').open"), true);
     await click('#aosSyncClose');

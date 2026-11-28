@@ -61,22 +61,58 @@ body[data-screen="assistant"] .brand-line, body[data-screen="assistant"] .topbar
 body[data-screen] .content {
   padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)) !important;
 }
-.bottom-nav {
+body[data-screen] .bottom-nav {
+  --ios-nav-safe-bottom: env(safe-area-inset-bottom, 0px);
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-  gap: 3px !important;
-  padding: 7px max(9px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(9px, env(safe-area-inset-left)) !important;
-  border-radius: 22px 22px 0 0 !important;
+  gap: 0 !important;
+  min-height: 0 !important;
+  padding: 2px max(4px, env(safe-area-inset-right)) max(3px, var(--ios-nav-safe-bottom)) max(4px, env(safe-area-inset-left)) !important;
+  border-radius: 0 !important;
   border-top-color: var(--ios-border) !important;
-  background: linear-gradient(160deg, #152019, #0b120e 72%) !important;
+  background: color-mix(in srgb, var(--ios-canvas) 94%, var(--ios-muted)) !important;
+  box-shadow: none !important;
 }
-:root[data-theme="light"] .bottom-nav { background: var(--ios-surface) !important; }
+body[data-screen] .bottom-nav .nav-item {
+  display: flex !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  gap: 0 !important;
+  padding: 0 2px !important;
+  color: var(--ios-muted) !important;
+}
 body[data-screen] .bottom-nav .nav-item.active {
-  background: linear-gradient(140deg, #8ff44229, #69b93b08) !important;
+  background: transparent !important;
   color: var(--ios-positive) !important;
-  box-shadow: inset 0 0 0 1px #a8f15b25;
+  box-shadow: none !important;
 }
-.bottom-nav .nav-item small { font-size: 11px !important; }
-.bottom-nav .nav-item svg { fill: none !important; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+body[data-screen] .bottom-nav .nav-item small {
+  font-size: 10px !important;
+  font-weight: 550 !important;
+  line-height: 1.25 !important;
+}
+body[data-screen] .bottom-nav .nav-item.active small { font-weight: 700 !important; }
+body[data-screen] .bottom-nav .nav-item svg {
+  box-sizing: border-box;
+  width: 42px !important;
+  height: 28px !important;
+  flex: 0 0 28px !important;
+  padding: 3px 10px;
+  border-radius: 14px;
+  fill: none !important;
+  stroke: currentColor;
+  stroke-width: 1.8 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: none !important;
+}
+body[data-screen] .bottom-nav .nav-item.active svg {
+  background: color-mix(in srgb, var(--ios-positive) 14%, transparent);
+}
+body[data-screen] .bottom-nav .nav-item:focus-visible {
+  outline: 2px solid var(--ios-positive);
+  outline-offset: -3px;
+  border-radius: 8px !important;
+}
 .ios-icon { flex: 0 0 auto; display: block; }
 .ios-panel, .home-overview-card, .ios-shortcut, .home-quick-actions button {
   color: var(--ios-ink);
