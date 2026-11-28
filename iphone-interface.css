@@ -618,6 +618,7 @@ body[data-screen="finance"] #financeTabContent { display: grid; gap: 12px; }
 }
 #modal.ios-finance-tool-dialog #modalBody {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-height: 0;
   overflow: auto;
@@ -644,6 +645,8 @@ body[data-screen="finance"] #financeTabContent { display: grid; gap: 12px; }
   gap: 8px;
 }
 #modal.ios-finance-tool-dialog .compare-selects > span { display: none; }
+#modal.ios-finance-tool-dialog .compare-selects label { min-width: 0; }
+#modal.ios-finance-tool-dialog .compare-panel { min-width: 0; }
 #modal.ios-finance-tool-dialog .comparison-grid > div { padding: 10px; }
 #modal.ios-finance-tool-dialog .comparison-grid .compare { white-space: normal; }
 #modal.ios-finance-tool-dialog .calendar-weekdays, #modal.ios-finance-tool-dialog .finance-calendar { gap: 3px; }
