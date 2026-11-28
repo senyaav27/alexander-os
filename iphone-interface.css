@@ -581,3 +581,90 @@ body[data-screen="finance"] #financeTabContent { display: grid; gap: 12px; }
   font-size: 20px;
 }
 .aos-transfer-row .aos-reverse-transfer:focus-visible { outline: 2px solid var(--ios-positive); }
+
+.finance-tools-panel .finance-tool-list { gap: 0; margin-top: 6px; }
+.finance-tools-panel .ios-shortcut {
+  min-height: 49px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.finance-tools-panel .ios-shortcut + .ios-shortcut { border-top: 1px solid var(--ios-border); }
+.finance-tools-panel .ios-shortcut .ios-icon-tile { flex: 0 0 30px; width: 30px; height: 30px; }
+.finance-tools-panel .ios-shortcut .ios-icon-tile svg { width: 17px; height: 17px; }
+
+#modal.ios-finance-tool-dialog[open] {
+  width: min(calc(100% - 16px), 500px) !important;
+  height: auto !important;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 18px) !important;
+  margin: 0 auto max(8px, env(safe-area-inset-bottom)) !important;
+  border: 1px solid var(--ios-border) !important;
+  border-radius: 22px !important;
+  background: var(--ios-surface) !important;
+}
+#modal.ios-finance-tool-dialog .modal-card {
+  display: flex !important;
+  flex-direction: column;
+  height: auto !important;
+  max-height: inherit !important;
+  background: var(--ios-surface) !important;
+}
+#modal.ios-finance-tool-dialog .modal-head {
+  flex: none;
+  min-height: 56px !important;
+  padding: 7px 14px !important;
+  background: var(--ios-surface) !important;
+}
+#modal.ios-finance-tool-dialog #modalBody {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 16px !important;
+}
+#modal.ios-finance-tool-dialog .modal-actions[hidden] { display: none !important; }
+#modal.ios-finance-tool-dialog :is(.field, .finance-capital-panel, .utility-list) { margin: 0 !important; }
+#modal.ios-finance-tool-dialog :is(select, .btn, #modalClose) { min-height: 44px; }
+#modal.ios-finance-tool-dialog select { width: 100%; min-width: 0; font-size: 16px; }
+#modal.ios-finance-tool-dialog .ios-split { gap: 8px; padding-block: 7px; }
+#modal.ios-finance-tool-dialog .ios-split strong { text-align: right; }
+#modal.ios-finance-tool-dialog .ios-tool-note { margin: 0; color: var(--ios-muted) !important; font-size: 13px; line-height: 1.5; }
+#modal.ios-finance-tool-dialog :is(.capital-breakdown > span, .finance-master-grid > div, .comparison-grid > div, .calendar-day-details, .calendar-cell, .utility-row) {
+  border-color: var(--ios-border) !important;
+  background: var(--ios-inset) !important;
+  color: var(--ios-ink) !important;
+}
+#modal.ios-finance-tool-dialog :is(.finance-source-details, .finance-source-row) { color: var(--ios-ink) !important; border-color: var(--ios-border) !important; }
+#modal.ios-finance-tool-dialog :is(.finance-source-row span, .finance-master-grid small, .comparison-grid small) { color: var(--ios-muted) !important; }
+#modal.ios-finance-tool-dialog .finance-source-row { font-size: 14px; padding-block: 8px; }
+#modal.ios-finance-tool-dialog .compare-selects {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#modal.ios-finance-tool-dialog .compare-selects > span { display: none; }
+#modal.ios-finance-tool-dialog .comparison-grid > div { padding: 10px; }
+#modal.ios-finance-tool-dialog .comparison-grid .compare { white-space: normal; }
+#modal.ios-finance-tool-dialog .calendar-weekdays, #modal.ios-finance-tool-dialog .finance-calendar { gap: 3px; }
+#modal.ios-finance-tool-dialog .calendar-cell {
+  min-height: 46px;
+  padding: 4px 2px;
+  border-radius: 9px;
+  text-align: center;
+}
+#modal.ios-finance-tool-dialog .calendar-cell div { justify-items: center; margin-top: 2px; }
+#modal.ios-finance-tool-dialog .calendar-cell span { font-size: 9px; white-space: normal; overflow-wrap: anywhere; }
+#modal.ios-finance-tool-dialog .calendar-cell.today { border-color: var(--ios-positive) !important; box-shadow: none; }
+#modal.ios-finance-tool-dialog .calendar-cell[aria-pressed="true"] { background: var(--ios-control) !important; outline: 1px solid var(--ios-positive); }
+#modal.ios-finance-tool-dialog .cal-income { color: var(--ios-positive) !important; }
+#modal.ios-finance-tool-dialog .cal-expense { color: var(--ios-red) !important; }
+#modal.ios-finance-tool-dialog input[type="month"] {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+  text-align: start;
+}
