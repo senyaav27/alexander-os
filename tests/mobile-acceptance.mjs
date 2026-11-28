@@ -454,6 +454,12 @@ try {
     if (tab === 'accounts') {
       await wait("document.querySelector('#aosTransferHistory')");
       assert.match(await getText('#aosTransferHistory'), /100,25 ₽/);
+      assert.equal(await js("document.querySelectorAll('#aosTransferHistory .aos-transfer-row').length"), 1);
+      assert.match(await getText('#aosTransferHistory time'), /28 нояб.*2026/);
+      assert.equal(await js("document.querySelector('#aosTransferHistory .aos-reverse-transfer').getBoundingClientRect().height >= 44"), true);
+      await js("window.scrollTo(0, document.documentElement.scrollHeight)");
+      await shot('finance-transfers');
+      await js('window.scrollTo(0, 0)');
     }
     await shot('finance-' + tab + '-refresh');
     await click(selector);
