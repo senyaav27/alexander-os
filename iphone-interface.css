@@ -211,3 +211,22 @@ body[data-screen]:not([data-screen="dashboard"]) .topbar h1 { font-size: clamp(2
 #appSplash .splash-logo { display: grid !important; place-items: center; width: 68px !important; height: 68px !important; background: var(--ios-highlight) !important; }
 #appSplash .splash-logo img { display: block; width: 38px; height: 38px; }
 .settings-avatar img { display: block; }
+
+.finance-period-title { font-size: 16px; margin: 0 0 8px; }
+#modal.ios-home-operation[open] {
+  position: fixed;
+  inset: var(--operation-top, 0px) 0 auto;
+  margin: 0 auto;
+  height: var(--operation-viewport, 100dvh);
+  max-height: var(--operation-viewport, 100dvh) !important;
+}
+#modal.ios-home-operation .modal-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+#modal.ios-home-operation #modalBody { flex: 1; min-height: 0; overflow-y: auto; }
+#modal.ios-home-operation .modal-actions { flex: none; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+#modal.ios-home-operation .modal-head { flex: none; }
+.ios-operation-categories > span { display: block; margin-bottom: 6px; }
+#homeOperationError { color: var(--ios-red) !important; }

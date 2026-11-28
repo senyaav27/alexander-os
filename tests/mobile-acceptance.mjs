@@ -1,0 +1,335 @@
+/* Run with Node 22+ and Chromium: AOS_BROWSER=/path/to/chromium node tests/mobile-acceptance.mjs */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve, extname } from 'node:path';
+import { once } from 'node:events';
+
+const root = resolve(import.meta.dirname, '..');
+const output = process.env.AOS_SCREENSHOTS;
+const browser = process.env.AOS_BROWSER || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'chromium');
+const waitTime = ms => new Promise(resolve => setTimeout(resolve, ms));
+const profile = await mkdtemp(resolve(tmpdir(), 'aos-mobile-'));
+const mime = { '.js': 'application/javascript', '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (request, response) => {
+  const path = new URL(request.url, 'http://127.0.0.1').pathname;
+  const file = resolve(root, '.' + (path === '/' ? '/index.html' : path));
+  if (!file.startsWith(root + '/')) { response.writeHead(403).end(); return; }
+  try { const data = await readFile(file); response.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream' }).end(data); }
+  catch { response.writeHead(404).end(); }
+}).listen(0, '127.0.0.1');
+await once(server, 'listening');
+const chrome = spawn(browser, ['--headless=new', '--no-first-run', '--disable-background-networking', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
+let socket;
+try {
+  let tab;
+  for (let i = 0; i < 180 && !tab; i++) {
+    try {
+      const [port] = (await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n');
+      [tab] = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+    } catch { await waitTime(100); }
+  }
+  assert.ok(tab?.webSocketDebuggerUrl, 'Chromium CDP unavailable');
+  socket = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, { once: true });
+    socket.addEventListener('error', reject, { once: true });
+  });
+  let serial = 0;
+  const pending = new Map();
+  const exceptions = [];
+  socket.addEventListener('message', event => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      pending.get(message.id)(message);
+      pending.delete(message.id);
+    }
+    if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails.exception?.description);
+  });
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++serial;
+    pending.set(id, message => message.error ? reject(new Error(message.error.message)) : resolve(message.result));
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const js = async expression => {
+    const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+    return result.result.value;
+  };
+  const wait = async expression => {
+    for (let i = 0; i < 180; i++) {
+      if (await js(expression)) return;
+      await waitTime(80);
+    }
+    throw new Error('Timeout: ' + expression + '\n' + exceptions.join('\n'));
+  };
+  const click = selector => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const set = (selector, value) => js(`(() => {const input = document.querySelector(${JSON.stringify(selector)}); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('input', {bubbles:true}));})()`);
+  const getText = selector => js(`document.querySelector(${JSON.stringify(selector)}).textContent.trim().replace(/\\s+/g, ' ')`);
+  const state = () => js("JSON.parse(localStorage.getItem('alexander_os_v1'))");
+  async function shot(name) {
+    if (!output) return;
+    await wait("!document.querySelector('#appSplash') || getComputedStyle(document.querySelector('#appSplash')).visibility==='hidden' || !document.querySelector('#appSplash').offsetWidth");
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(resolve(output, name + '.png'), Buffer.from(data, 'base64'));
+  }
+
+  await send('Network.enable');
+  await send('Network.setBlockedURLs', { urls: ['https://*', 'http://localhost:*'] });
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await send('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Moscow' });
+  await send('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 3, mobile: true });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 62, bottom: 34, left: 0, right: 0, topMax: 62, bottomMax: 34, leftMax: 0, rightMax: 0 } }).catch(() => {});
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    if (location.hostname === '127.0.0.1') {
+      const NativeDate = Date;
+      const fixed = '2026-11-28T10:30:00+03:00';
+      window.Date = class extends NativeDate {
+        constructor(...args) { super(...(args.length ? args : [fixed])); }
+      };
+      const key = 'alexander_os_v1';
+      if (!sessionStorage.getItem('aosQaSeed')) {
+        const tx = (id,type,amount,date,category) => ({id,type,amount,date,category,title:id,accountId:'main'});
+        localStorage.setItem(key, JSON.stringify({version:14.3, profile:{monthlyExpenseLimit:50000,cushionTarget:150000},
+          accounts:[{id:'main',name:'Основной баланс',type:'card',baseBalance:14527.31,balance:14527.31,isDefault:true},
+            {id:'reserve',name:'Подушка',type:'savings',purpose:'cushion',baseBalance:75000,balance:75000}],
+          transactions:[tx('oct-income','income',1000,'2026-10-10','salary'),tx('oct-expense','expense',300,'2026-10-11','transport'),
+            tx('nov-income','income',100,'2026-11-05','salary'),tx('nov-expense','expense',40,'2026-11-06','cafes'),
+            tx('week-expense','expense',30,'2026-11-25','groceries')],
+          accountTransfers:[], obligations:[], tasks:[{id:'late',title:'Синтетическая просроченная задача',due:'2026-11-27',status:'todo',priority:'high'}],
+          projects:[{id:'qa-project',name:'Синтетический проект',value:1234,status:'active',next:'Проверить таблицу'}],goals:[],habits:[]}));
+        localStorage.setItem('aos_gsheets_sync_v1',JSON.stringify({clientId:'isolated.apps.googleusercontent.com',spreadsheetId:'isolated-test-sheet-not-real',includePlan:true}));
+        sessionStorage.setItem('aosQaSeed','1');
+      }
+      const nativeSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(k,v){
+        if (k === key && window.qaQuota) throw new DOMException('Synthetic quota', 'QuotaExceededError');
+        return nativeSet.call(this,k,v);
+      };
+      window.alert = () => {};
+      window.confirm = () => true;
+      window.google = {accounts:{oauth2:{initTokenClient: options => ({requestAccessToken: () => options.callback({access_token:'fake-only',expires_in:3600})}),revoke:()=>{}}}};
+      const nativeFetch = window.fetch.bind(window);
+      window.fetch = async (input, options = {}) => {
+        const url = new URL(String(input), location);
+        if (url.origin !== 'https://sheets.googleapis.com') return nativeFetch(input,options);
+        if (!url.pathname.includes('/isolated-test-sheet-not-real') || options.headers?.Authorization !== 'Bearer fake-only') throw new Error('Unexpected Sheets target');
+        const sheets = JSON.parse(sessionStorage.getItem('qaSheets') || '{}');
+        const rangeName = raw => raw.match(/^'([^']+)'!/)[1];
+        let result = {};
+        if (window.qaRevoke) return Response.json({error:{message:'Synthetic revoked token'}},{status:401});
+        if (url.searchParams.get('fields')) result = {sheets:Object.keys(sheets).map(title=>({properties:{title}}))};
+        else if (url.pathname.endsWith('/values:batchGet')) {
+          result = {valueRanges:url.searchParams.getAll('ranges').map(range=>({range,values:structuredClone(sheets[rangeName(range)]||[])}))};
+          if (window.qaCorruptOnce && window.qaWrote) {
+            window.qaCorruptOnce=false;
+            result.valueRanges[0].values[1][4]=999999;
+          }
+        } else if (url.pathname.endsWith('/values:batchUpdate')) {
+          for (const entry of JSON.parse(options.body).data) sheets[rangeName(entry.range)] = entry.values;
+          sessionStorage.setItem('qaSheets',JSON.stringify(sheets));
+          window.qaWrote=true;
+        } else if (url.pathname.endsWith(':batchUpdate')) {
+          for (const request of JSON.parse(options.body).requests) sheets[request.addSheet.properties.title] ||= [];
+          sessionStorage.setItem('qaSheets',JSON.stringify(sheets));
+        } else throw new Error('Unhandled Sheets method '+url.pathname);
+        return Response.json(result);
+      };
+      Object.defineProperty(Navigator.prototype,'share',{configurable:true,value:async ({files})=>{
+        if (window.qaCancelShare) throw new DOMException('Cancelled','AbortError');
+        window.qaReport = await files[0].text();
+        window.qaFilename = files[0].name;
+      }});
+      Object.defineProperty(Navigator.prototype,'canShare',{configurable:true,value:()=>true});
+    }` });
+  await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/' });
+  await wait("document.querySelector('#homeQuickIncome') && navigator.serviceWorker.controller");
+  await wait("!document.querySelector('#appSplash') || getComputedStyle(document.querySelector('#appSplash')).visibility==='hidden'");
+  const initial = await state();
+  assert.equal(await js("document.querySelectorAll('.app-shell button[data-go=assistant]').length"), 1);
+  await click('#homeAdditional summary');
+  await js('window.scrollTo(0,document.documentElement.scrollHeight)');
+  assert.equal(await js("getComputedStyle(document.querySelector('#floatingAdd')).display==='none' || document.querySelector('#floatingAdd').getAttribute('aria-hidden')==='true'"), true);
+  assert.equal(await js("!!document.querySelector('#senyaavAiHome')"), false);
+  assert.equal(await js("document.querySelector('#homeAdditional').getBoundingClientRect().bottom <= document.querySelector('.bottom-nav').getBoundingClientRect().top"), true);
+  await click('#homeAdditional summary');
+  await js('window.scrollTo(0,0)');
+  await click('#globalAdd');
+  assert.equal(await getText('#modalTitle'), 'Добавить');
+  await click('#modalCancel');
+  assert.match(await getText('[aria-labelledby=homeUpcomingTitle]'), /Просрочено/);
+  await click('.home-plan-link');
+  assert.match(await getText('#app'), /Сегодня · Приоритеты.*На сегодня задач нет.*Просрочено/);
+  await click('[data-screen=dashboard]');
+  await click('#homeBalanceVisibility');
+  assert.equal(await js("Array.from(document.querySelectorAll('.home-today strong')).every(node=>node.textContent==='••••')"), true);
+  await click('#homeBalanceVisibility');
+
+  await click('#homeQuickIncome');
+  assert.equal(await js("document.activeElement.name"), 'amount');
+  assert.equal(await js("document.activeElement.inputMode"), 'decimal');
+  assert.equal(await js("Array.from(document.querySelectorAll('[data-ios-operation]')).map(x=>x.textContent).join(',')"), 'Доход,Расход,Перевод');
+  await click('#modalSubmit');
+  assert.equal((await state()).transactions.length, initial.transactions.length);
+  await set('[name=amount]', '0');
+  await set('[name=category]', 'salary');
+  await click('#modalSubmit');
+  assert.match(await getText('#homeOperationError'), /больше нуля/);
+  await set('[name=amount]', '17,25');
+  await click('[data-ios-operation=expense]');
+  assert.equal(await js("document.querySelector('#modal [name=amount]').value"), '17,25');
+  assert.match(await getText('#modalBody'), /Все категории/);
+  await click('[data-ios-operation=transfer]');
+  assert.equal(await js("document.querySelector('#modal [name=amount]').value"), '17,25');
+  await send('Page.reload');
+  await wait("document.querySelector('#homeQuickIncome')");
+  await click('#homeQuickIncome');
+  assert.equal(await js("document.querySelector('#modal [name=amount]').value"), '17,25');
+  await click('#modalCancel');
+  await click('#homeQuickIncome');
+  assert.equal(await js("document.querySelector('#modal [name=amount]').value"), '');
+  await set('[name=amount]', '500,00');
+  await set('[name=category]', 'salary');
+  await set('[name=title]', 'QA synthetic income');
+  await shot('acceptance-operation');
+  await js('window.qaQuota=true');
+  await click('#modalSubmit');
+  assert.equal((await state()).transactions.length, initial.transactions.length);
+  assert.match(await getText('#homeOperationError'), /не удалось записать/i);
+  await js('window.qaQuota=false');
+  await js("const save=document.querySelector('#modalSubmit');save.click();save.click()");
+  await click('#homeQuickExpense');
+  await set('[name=amount]', '250');
+  await set('[name=category]', 'groceries');
+  await set('[name=title]', 'QA synthetic expense');
+  await click('#modalSubmit');
+  const after = await state();
+  assert.equal(after.transactions.length, initial.transactions.length + 2);
+  assert.equal(Math.round((after.accounts[0].balance - initial.accounts[0].balance) * 100), 25000);
+  assert.deepEqual(after.transactions.slice(-2).map(tx => [tx.type, tx.amount]), [['income',500],['expense',250]]);
+  assert.deepEqual(await js("Array.from(document.querySelectorAll('.home-today strong')).map(n=>n.textContent)"), ['+500 ₽','-250 ₽','+250 ₽']);
+  await waitTime(2300);
+  await shot('acceptance-home');
+
+  await click('[data-screen=finance]');
+  assert.equal(await js("document.querySelector('#app').firstElementChild.classList.contains('finance-tabs')"), true);
+  assert.equal(await js("document.querySelectorAll('[data-finance-tab-jump]').length"), 0);
+  for (const [period, values] of Object.entries({day:['500 ₽','250 ₽'],week:['500 ₽','280 ₽'],month:['600 ₽','320 ₽'],year:['1 600 ₽','620 ₽']})) {
+    await click('[data-ios-finance-period='+period+']');
+    const actual = await js("Array.from(document.querySelectorAll('.ios-stat strong')).map(e=>e.textContent.replace(/\\s+/g,' '))");
+    assert.deepEqual(actual, values, period);
+    assert.match(await getText('.ios-panel-heading h2'), /Месячный бюджет/);
+  }
+  assert.match(await getText('.finance-period-title'), /2026/);
+  assert.match(await getText('.ios-category-list'), /Транспорт/);
+  assert.match(await js("Array.from(document.querySelectorAll('.ios-bars span'),x=>x.title).join(' ')"), /300 ₽/);
+
+  await click('[data-screen=dashboard]');
+  await click('#aosSheetTrigger');
+  await click('#aosSyncLogin');
+  await wait("window.AlexanderSheetsStatus().current");
+  await click('#aosSyncClose');
+  await click('#homeQuickTransfer');
+  await set('[name=amount]', '100,25');
+  await click('#modalSubmit');
+  const transferred = await state();
+  assert.equal(transferred.transactions.length, after.transactions.length);
+  assert.equal(transferred.accountTransfers.length, 1);
+  assert.equal(Math.round((after.accounts[0].balance - transferred.accounts[0].balance)*100), 10025);
+  assert.equal(Math.round((transferred.accounts[1].balance - after.accounts[1].balance)*100), 10025);
+  assert.equal(Math.round(transferred.accounts.reduce((s,a)=>s+a.balance,0)*100), Math.round(after.accounts.reduce((s,a)=>s+a.balance,0)*100));
+  assert.equal(await getText('.home-today .home-overview-divider strong'), '+250 ₽');
+
+  await click('#homeQuickTask');
+  await set('#modal [name=title]', 'QA synthetic task');
+  await click('#modalSubmit');
+  await click('[data-screen=growth]');
+  await click('#addGoal');
+  await set('#modal [name=title]', 'QA synthetic goal');
+  await click('#modalSubmit');
+  await click('#aosSheetTrigger');
+  await click('#aosSyncNow');
+  await wait("window.AlexanderSheetsStatus().current && JSON.parse(sessionStorage.qaSheets)['AOS_Цели']?.some(row=>row.includes('QA synthetic goal'))");
+  const sheetRows = () => js("JSON.parse(sessionStorage.qaSheets)");
+  let sheets = await sheetRows();
+  assert.equal(sheets['AOS_Операции'].length, after.transactions.length + 1);
+  assert.equal(sheets['AOS_Переводы'].length, 2);
+  assert.equal(sheets['AOS_Задачи'].filter(row=>row.includes('QA synthetic task')).length,1);
+  assert.equal(sheets['AOS_Проекты'].filter(row=>row.includes('Синтетический проект')).length,1);
+  assert.equal(sheets['AOS_Цели'].filter(row=>row.includes('QA synthetic goal')).length,1);
+  await send('Page.reload');
+  await wait("document.querySelector('#homeQuickIncome')");
+  assert.equal((await state()).transactions.length, after.transactions.length);
+  await click('#aosSheetTrigger');
+  assert.match(await getText('#aosSyncStatus'), /Настройки уже сохранены/);
+  await js('window.qaWrote=false; window.qaCorruptOnce=true');
+  await click('#aosSyncLogin');
+  await wait("document.querySelector('#aosSyncStatus').textContent.includes('отличающиеся данные')");
+  assert.equal(await js('window.AlexanderSheetsStatus().current'), false);
+  await click('#aosSyncNow');
+  await wait("window.AlexanderSheetsStatus().current");
+  sheets = await sheetRows();
+  for (const rows of Object.values(sheets)) assert.equal(new Set(rows.slice(1).map(row=>row[0])).size,rows.length-1);
+  await js(`(() => { const remote=JSON.parse(sessionStorage.qaSheets);remote['AOS_Операции'][1][4]=991;sessionStorage.qaSheets=JSON.stringify(remote); })()`);
+  await click('#aosSyncNow');
+  await wait("document.querySelector('#aosSyncStatus').textContent.includes('вне приложения')");
+  assert.equal((await sheetRows())['AOS_Операции'][1][4], 991);
+  await js(`sessionStorage.qaSheets=${JSON.stringify(JSON.stringify(sheets))}`);
+  await js('window.qaRevoke=true');
+  await click('#aosSyncNow');
+  await wait("document.querySelector('#aosSyncStatus').textContent.includes('Нажми «Войти через Google»')");
+  await click('#aosSyncClose');
+
+  await click('[data-screen=assistant]');
+  assert.equal(await js("!!document.querySelector('.ios-warning')"), false);
+  await js('window.qaCancelShare=true');
+  await click('#iosAssistantExport');
+  await waitTime(80);
+  assert.equal((await state()).profile.lastChatGPTExport, null);
+  await js('window.qaCancelShare=false');
+  await click('#iosAssistantExport');
+  await wait("window.qaFilename?.endsWith('.md')");
+  for (const title of ['QA synthetic income','QA synthetic expense','QA synthetic task','QA synthetic goal'])
+    assert.match(await js('window.qaReport'), new RegExp(title));
+  await click('#iosManagerSettings');
+  await set('[name=managerUrl]', 'https://chatgpt.com/g/g-synthetic-test');
+  await click('#modalSubmit');
+  assert.equal(await js("document.querySelector('.ios-cta').href"), 'https://chatgpt.com/g/g-synthetic-test');
+  assert.equal(await js("document.querySelectorAll('#aosSheetTrigger').length"), 1);
+
+  await click('#profileSettingsTrigger');
+  await click('#exportData');
+  await wait("window.qaFilename?.endsWith('.json')");
+  const backup = await js('window.qaReport');
+  const saved = await state();
+  await js(`(() => { const input=document.querySelector('#importData');const transfer=new DataTransfer();
+    transfer.items.add(new File([${JSON.stringify(backup)}],'synthetic-backup.json',{type:'application/json'}));
+    input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+  await wait("Boolean(localStorage.getItem('alexander_os_pre_import_backup'))");
+  assert.deepEqual((await state()).transactions.map(item=>item.id),saved.transactions.map(item=>item.id));
+  assert.deepEqual((await state()).accountTransfers.map(item=>item.id),saved.accountTransfers.map(item=>item.id));
+  await click('#modalClose');
+  await click('[data-screen=dashboard]');
+  await click('#homeQuickIncome');
+  await send('Emulation.setDeviceMetricsOverride', { width: 402, height: 440, deviceScaleFactor: 3, mobile: true });
+  await wait("document.querySelector('#modalSubmit').getBoundingClientRect().bottom <= visualViewport.height");
+  await click('#modalCancel');
+  assert.equal(await js("document.documentElement.scrollWidth <= innerWidth"), true);
+  await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await send('Page.reload');
+  await wait("document.querySelector('#homeQuickIncome')");
+  assert.equal((await state()).transactions.length, after.transactions.length);
+  assert.equal(await getText('.home-today .home-overview-divider strong'), '+250 ₽');
+  assert.deepEqual(exceptions, []);
+  console.log(JSON.stringify({ result: 'passed', dayIncome: 500, dayExpense: 250, dayNet: 250, mainBefore: initial.accounts[0].balance, mainAfter: after.accounts[0].balance, mainAfterTransfer: transferred.accounts[0].balance, reserveAfterTransfer: transferred.accounts[1].balance, newTransactions: 2, sheetRows: Object.fromEntries(Object.entries(sheets).map(([tab, rows])=>[tab, rows.length-1])), environment: 'Chromium emulation and in-browser Sheets API fixture' }, null, 2));
+} finally {
+  socket?.close();
+  chrome.kill();
+  server.close();
+  await Promise.race([once(chrome, 'exit').catch(()=>{}), waitTime(1200)]);
+  await rm(profile, {recursive:true, force:true}).catch(()=>{});
+}

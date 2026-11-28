@@ -881,7 +881,7 @@
   function enhance() {
     try {
       const screen = document.body.dataset.screen;
-      if (screen === 'dashboard') homeCard();
+      $('#senyaavAiHome')?.remove();
       if (screen === 'finance') patchFinanceNativeInsights();
       if (screen === 'tasks') compactContextCard('senyaavAiTasks', $('.task-view-tabs'), 'tasks', 'Задачи');
       if (screen === 'projects') compactContextCard('senyaavAiProjects', $('#aosClientFunnel') || $('.project-tabs'), 'projects', 'Проекты');
