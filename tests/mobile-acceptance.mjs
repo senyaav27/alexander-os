@@ -349,6 +349,14 @@ try {
   await wait("document.querySelector('#aosSyncStatus').textContent.includes('вне приложения')");
   assert.equal((await sheetRows())['AOS_Операции'][1][4], 991);
   await js(`sessionStorage.qaSheets=${JSON.stringify(JSON.stringify(sheets))}`);
+  await js(`(() => { const remote=JSON.parse(sessionStorage.qaSheets);remote['AOS_Счета'][1][4]=991;sessionStorage.qaSheets=JSON.stringify(remote); })()`);
+  await click('#aosSyncNow');
+  await wait("!document.querySelector('#aosResolveAccounts').hidden");
+  assert.equal((await sheetRows())['AOS_Счета'][1][4], 991);
+  await click('#aosResolveAccounts');
+  await wait("window.AlexanderSheetsStatus().current");
+  assert.equal(await js("JSON.parse(localStorage.getItem('aos_accounts_before_sync_isolated-test-sheet-not-real'))[1][4]"), 991);
+  assert.equal((await sheetRows())['AOS_Счета'][1][4], (await state()).accounts[0].balance);
   await js('window.qaRevoke=true');
   await click('#aosSyncNow');
   await wait("document.querySelector('#aosSyncStatus').textContent.includes('Нажми «Войти через Google»')");

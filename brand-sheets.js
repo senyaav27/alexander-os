@@ -175,6 +175,7 @@
     $('aosSyncNow').hidden = !connected;
     $('aosSyncNow').disabled = busy;
     $('aosSyncDisconnect').hidden = !accessToken;
+    $('aosResolveAccounts').hidden = !connected || busy || accountConflict?.sheetId !== cfg.spreadsheetId;
   }
   function fromInputs() {
     const { clientId, spreadsheetId } = connectionInputs();
@@ -252,10 +253,14 @@
   function rangeParams(tabs, tail) {
     return tabs.map(t=>'ranges='+encodeURIComponent(quote(t.title)+'!'+tail)).join('&');
   }
+  let accountConflict = null;
   function comparisonRows(tab, rows) {
     const width = tab.headers.length;
     const normalized = normalizedRows(rows, width);
-    if (tab.title === 'AOS_Счета') return normalized.map((row, index) => index === 0 ? row : row.slice(0, -1));
+    if (tab.title === 'AOS_Счета' && normalized.length) {
+      return [normalized[0], ...normalized.slice(1).map(row => row.slice(0, 7))
+        .sort((a, b) => safe(a[0]).localeCompare(safe(b[0])))];
+    }
     return normalized;
   }
 
@@ -264,7 +269,7 @@
       .map(row => Array.from({ length: width }, (_, index) => row[index] ?? ''));
   }
 
-  async function sync(force = false, audit = false) {
+  async function sync(force = false, audit = false, approvedAccounts = null) {
     if (busy) { syncAgain = true; return; }
     if (!localPersisted) { status('Синхронизация приостановлена: устройство не подтвердило сохранение.', 'error'); return; }
     if (!liveEnabled || !cfg.spreadsheetId || !accessToken || Date.now() >= expiresAt) {
@@ -306,13 +311,22 @@
         const incoming = comparisonRows(tab, retainRemote ? commonRows(existing) : existing);
         const desired = comparisonRows(tab, values);
         const checkpointRows = previous[tab.title];
-        const verified = checkpointRows && retainRemote ? commonRows(checkpointRows) : checkpointRows;
+        const verified = tab.title === 'AOS_Счета' && checkpointRows
+          ? comparisonRows(tab, checkpointRows)
+          : checkpointRows && retainRemote ? commonRows(checkpointRows) : checkpointRows;
         const rowKey = row => JSON.stringify(row);
         const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
         const desiredById = new Map(desired.slice(1).map(row => [row[0], rowKey(row)]));
         const safeFirstSync = !verified && incoming.slice(1).every(row => desiredById.get(row[0]) === rowKey(row));
-        if (!safeFirstSync && !same(incoming, verified) && !same(incoming, desired))
-          throw new Error('«' + tab.title + '» изменился вне приложения. Сверь данные в таблице перед повтором.');
+        if (!safeFirstSync && !same(incoming, verified) && !same(incoming, desired)) {
+          if (tab.title !== 'AOS_Счета') throw new Error('«' + tab.title + '» изменился вне приложения. Сверь данные в таблице перед повтором.');
+          if (approvedAccounts?.sheetId !== cfg.spreadsheetId || !same(approvedAccounts.rows, existing)) {
+            accountConflict = { sheetId: cfg.spreadsheetId, rows: existing };
+            throw new Error('Счета в Google Таблицах отличаются от счетов на устройстве. Если верна версия на устройстве, выбери «Использовать счета с устройства».');
+          }
+          try { localStorage.setItem('aos_accounts_before_sync_' + cfg.spreadsheetId, JSON.stringify(existing)); }
+          catch { throw new Error('Не удалось сохранить резервную копию счетов. Запись остановлена.'); }
+        }
         retainedRows += remoteOnly.length;
         values.push(...remoteOnly);
         return { range: quote(tab.title) + '!A1', majorDimension: 'ROWS', values };
@@ -330,6 +344,7 @@
       const verifiedTabs = Object.fromEntries(tabs.map((tab, index) => [tab.title, comparisonRows(tab, updates[index].values)]));
       try { localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ sheetId: cfg.spreadsheetId, verifiedAt: syncedAt, tabs: { ...previous, ...verifiedTabs } })); }
       catch { throw new Error('Запись прочитана, но устройство не сохранило контрольную копию.'); }
+      accountConflict = null;
       lastSynced = fingerprint;
       lastRetainedRows = retainedRows;
       lastVerifiedAt = syncedAt;
@@ -416,6 +431,7 @@
         <div class="aos-sync-primary">
           <button type="button" class="ios-cta" id="aosSyncLogin">Войти через Google</button>
           <button type="button" class="ios-cta" id="aosSyncNow" hidden>Обновить сейчас</button>
+          <button type="button" id="aosResolveAccounts" hidden>Использовать счета с устройства</button>
         </div>
         <details id="aosSyncTools" class="aos-sync-details">
           <summary>Экспорт и управление</summary>
@@ -445,6 +461,10 @@
     });
     $('aosSyncLogin').addEventListener('click',async()=>{try{await login();}catch(e){status(e.message,'error');}});
     $('aosSyncNow').addEventListener('click',async()=>{try{fromInputs();if(!liveEnabled)throw new Error('Сначала войди через Google.');await sync(true);}catch(e){status(e.message,'error');}});
+    $('aosResolveAccounts').addEventListener('click', () => {
+      if (!accountConflict || !confirm('Заменить счета в Google Таблицах счетами с этого устройства? Текущие строки будут сохранены в резервной копии на устройстве.')) return;
+      sync(true, false, accountConflict);
+    });
     $('aosSyncCSV').addEventListener('click',csv);
     $('aosSyncDisconnect').addEventListener('click',()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken,()=>{});accessToken='';expiresAt=0;lastSynced='';lastVerifiedAt='';liveEnabled=false;status('Google отключён. Локальные данные не удалены.','success');});
     window.addEventListener('aos-finance-changed',queueSync);
