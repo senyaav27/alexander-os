@@ -151,12 +151,10 @@ try {
   await wait("!document.querySelector('#appSplash') || getComputedStyle(document.querySelector('#appSplash')).visibility==='hidden'");
   const initial = await state();
   assert.equal(await js("document.querySelectorAll('.app-shell button[data-go=assistant]').length"), 1);
-  await click('#homeAdditional summary');
   await js('window.scrollTo(0,document.documentElement.scrollHeight)');
   assert.equal(await js("getComputedStyle(document.querySelector('#floatingAdd')).display==='none' || document.querySelector('#floatingAdd').getAttribute('aria-hidden')==='true'"), true);
   assert.equal(await js("!!document.querySelector('#senyaavAiHome')"), false);
-  assert.equal(await js("document.querySelector('#homeAdditional').getBoundingClientRect().bottom <= document.querySelector('.bottom-nav').getBoundingClientRect().top"), true);
-  await click('#homeAdditional summary');
+  assert.equal(await js("document.querySelector('#app').lastElementChild.getBoundingClientRect().bottom <= document.querySelector('.bottom-nav').getBoundingClientRect().top"), true);
   await js('window.scrollTo(0,0)');
   await click('#globalAdd');
   assert.equal(await getText('#modalTitle'), 'Добавить');
@@ -194,6 +192,8 @@ try {
   assert.equal(await js("document.querySelector('#modal [name=amount]').value"), '');
   await set('[name=amount]', '500,00');
   await set('[name=category]', 'salary');
+  await click('#operationFieldsToggle');
+  assert.equal(await js("!document.querySelector('#operationFields').hidden"), true);
   await set('[name=title]', 'QA synthetic income');
   await shot('acceptance-operation');
   await js('window.qaQuota=true');
@@ -343,6 +343,8 @@ try {
     await click('#globalAdd');
     assert.equal(await js("document.querySelector('#modal').open"), true);
     await click('#modalClose');
+    assert.equal(await js("document.querySelectorAll('#app details').length"), 0, screen);
+    await shot('review-' + screen);
     geometry.push([screen,layout]);
   }
   await click('.nav-item[data-screen=finance]');
@@ -380,7 +382,7 @@ try {
   await click('.nav-item[data-screen=tasks]');
   await click('[data-task-filter=today]');
   await click('[data-plan-module=habits]');
-  assert.equal(await js("document.querySelector('#habitDynamics').closest('details').open"), true);
+  assert.equal(await js("document.querySelector('#habitDynamics').getClientRects().length > 0"), true);
   await click('.nav-item[data-screen=assistant]');
   await click('#iosAssistantHistory');
   assert.equal(await js("!!document.querySelector('.senyaav-ai-dialog[open]')"), true);

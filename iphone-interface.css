@@ -230,3 +230,24 @@ body[data-screen]:not([data-screen="dashboard"]) .topbar h1 { font-size: clamp(2
 #modal.ios-home-operation .modal-head { flex: none; }
 .ios-operation-categories > span { display: block; margin-bottom: 6px; }
 #homeOperationError { color: var(--ios-red) !important; }
+
+.ios-topic-section {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px;
+}
+.ios-topic-section > :is(.card, .section, .tabs),
+.finance-capital-panel { margin-block: 0; }
+.ios-topic-section :is(.card, .task-weekly-card),
+body[data-screen="growth"] .goal-list > .card {
+  background: var(--ios-surface) !important;
+  border-color: var(--ios-border) !important;
+  border-radius: 19px;
+}
+.finance-capital-panel { margin-top: 16px; }
+.finance-capital-panel .kpi { margin-block: 5px 12px; }
+.finance-capital-panel .finance-source-details { margin-block: 12px; }
+.finance-capital-panel .finance-source-details h3 { margin-bottom: 8px; }
+.month-compare-card .details-body { padding: 12px 0 0; }
+#operationFields:not([hidden]) { display: grid; gap: 8px; margin-top: 12px; }
+#operationFieldsToggle[aria-expanded="true"] > .ios-icon:last-child { transform: rotate(90deg); }
