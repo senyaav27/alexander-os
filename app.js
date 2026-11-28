@@ -4308,19 +4308,12 @@
     const notificationStatus = !notificationSupported ? 'Не поддерживаются' : Notification.permission === 'granted' && state.profile.notificationsEnabled ? 'Включены' : Notification.permission === 'denied' ? 'Запрещены' : 'Выключены';
     const securityStatus = security.faceIdEnabled && security.pinEnabled ? 'Face ID + PIN' : security.faceIdEnabled ? 'Face ID' : security.pinEnabled ? 'PIN-код' : 'Не настроена';
     target.innerHTML = `
-      <section class="settings-screen v11-settings">
+      <section class="settings-screen v11-settings ios-settings-screen">
         <button class="card settings-profile-card" type="button" id="profileSettings">
-          <div class="settings-avatar"><img src="assets/home/imgA.svg" alt="" width="24" height="24"></div><div><h2>${escapeHtml(state.profile.name || 'Пользователь')}</h2><p>Твоя система. Твой прогресс. Твоя жизнь.</p></div><span>›</span>
+          <div class="settings-avatar"><img src="assets/home/imgA.svg" alt="" width="24" height="24"></div><div><h2>${escapeHtml(state.profile.name || 'Пользователь')}</h2><p>Имя и профиль</p></div><span>›</span>
         </button>
 
-        <section class="card v11-theme-card">
-          <div class="section-head"><div><h2>Внешний вид</h2><small>Тема меняется мгновенно</small></div></div>
-          <div class="v11-theme-picker">
-            ${[['black','Чёрная','#000000'],['emerald','Изумрудная','#33e36d'],['neonlime','Неон лайм','#d7ff19'],['graphite','Графитовая','#364149'],['light','Светлая','#f2efe5']].map(([key,label,color]) => `<button type="button" class="v11-theme-choice ${state.profile.theme===key?'active':''}" data-theme-inline="${key}"><span style="--theme-swatch:${color}"></span><b>${label}</b></button>`).join('')}
-          </div>
-        </section>
-
-        <section class="settings-list card exact-settings-list">
+        <section class="settings-list ios-settings-group"><h2>Параметры</h2>
           <button class="settings-row" type="button" id="securitySettings"><i class="settings-icon">◇</i><span>Безопасность<small>${securityStatus} · автоблокировка</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="financePreferences"><i class="settings-icon">▥</i><span>Финансы и цели<small>Доход по месяцам, капитал, подушка и лимит</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="notificationSettings"><i class="settings-icon">♢</i><span>Уведомления<small>${notificationStatus}</small></span><b>›</b></button>
@@ -4328,27 +4321,34 @@
           <button class="settings-row" type="button" id="bodySettings"><i class="settings-icon">◉</i><span>Параметры тела<small>Рост, вес, возраст и цель</small></span><b>›</b></button>
         </section>
 
-        <section class="settings-list card exact-settings-list">
+        <section class="card v11-theme-card">
+          <div class="section-head"><div><h2>Оформление</h2></div></div>
+          <div class="v11-theme-picker">
+            ${[['black','Чёрная','#000000'],['emerald','Изумрудная','#33e36d'],['neonlime','Неон лайм','#d7ff19'],['graphite','Графитовая','#364149'],['light','Светлая','#f2efe5']].map(([key,label,color]) => `<button type="button" class="v11-theme-choice ${state.profile.theme===key?'active':''}" data-theme-inline="${key}" aria-pressed="${state.profile.theme === key}"><span style="--theme-swatch:${color}"></span><b>${label}</b></button>`).join('')}
+          </div>
+        </section>
+
+        <section class="settings-list ios-settings-group"><h2>Данные и резервные копии</h2>
           <button class="settings-row featured" type="button" id="exportEncryptedData"><i class="settings-icon">⇧</i><span>Резервное копирование<small>Защищённая копия .aos</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="exportData"><i class="settings-icon">⇩</i><span>Экспорт JSON<small>Полная копия всех данных</small></span><b>›</b></button>
           <label class="settings-row file-row"><i class="settings-icon">↺</i><span>Импорт данных<small>Точное восстановление JSON или .aos</small></span><b>›</b><input id="importData" type="file" accept=".json,.aos,application/json,application/octet-stream"></label>
           <button class="settings-row" type="button" id="exportChatGPT"><i class="settings-icon">✦</i><span>Отчёт для ChatGPT<small>Финансы, задачи, цели, тренировки и заметки</small></span><b>›</b></button>
         </section>
 
-        <section class="settings-list card exact-settings-list stability-settings">
+        <section class="settings-list ios-settings-group stability-settings"><h2>Обслуживание</h2>
           <button class="settings-row" type="button" id="openHistory"><i class="settings-icon">↶</i><span>История изменений<small>${state.history.length} сохранённых состояний</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="openTrash"><i class="settings-icon">⌫</i><span>Корзина<small>${state.trash.length} удалённых записей</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="openDiagnostics"><i class="settings-icon">✓</i><span>Диагностика системы<small>${state.profile.lastDiagnosticsAt ? `Последняя: ${longDateText(state.profile.lastDiagnosticsAt.slice(0,10))}` : 'Проверка базы и автоматические тесты'}</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="openRecurringFromSettings"><i class="settings-icon">↻</i><span>Регулярные операции<small>${state.recurringRules.length} правил</small></span><b>›</b></button>
         </section>
 
-        <section class="settings-list card exact-settings-list">
+        <section class="settings-list ios-settings-group"><h2>Помощь</h2>
           <button class="settings-row" type="button" id="openKnowledgeBase"><i class="settings-icon">◫</i><span>База мыслей<small>${state.notes.length} записей · ${state.noteFolders.length} папок</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="installHelp"><i class="settings-icon">▯</i><span>Установка на iPhone<small>Добавить на экран «Домой»</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="lockNow" ${security.pinEnabled || security.faceIdEnabled ? '' : 'disabled'}><i class="settings-icon">⌁</i><span>Заблокировать сейчас<small>Проверить Face ID или PIN</small></span><b>›</b></button>
         </section>
-        <section class="settings-list card exact-settings-list"><button class="settings-row danger" type="button" id="resetData"><i class="settings-icon">×</i><span>Сбросить все данные<small>Действие нельзя отменить</small></span><b>›</b></button></section>
-        <p class="app-version">Alexander OS V14.3 · Strategy Modules</p>
+        <section class="settings-list ios-settings-group"><h2>Сброс данных</h2><button class="settings-row danger" type="button" id="resetData"><i class="settings-icon">×</i><span>Сбросить все данные<small>Действие нельзя отменить</small></span><b>›</b></button></section>
+        <p class="app-version">Alexander OS · ${escapeHtml(window.ALEXANDER_OS_BUILD || '2.1')}</p>
       </section>`;
 
     $('#profileSettings')?.addEventListener('click', openProfileSettings);
@@ -4398,7 +4398,8 @@
     const permission = await Notification.requestPermission();
     state.profile.notificationsEnabled = permission === 'granted';
     saveState();
-    if (currentScreen === 'settings') renderSettings();
+    if (modal.open && modalBody.querySelector('.ios-settings-screen')) renderSettings(modalBody);
+    else if (currentScreen === 'settings') renderSettings();
     if (permission === 'granted') {
       await showNotification('Alexander OS', 'Уведомления включены. Новые задачи и напоминания будут показываться на устройстве.', 'notifications-enabled');
     } else {

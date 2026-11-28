@@ -314,3 +314,51 @@ body[data-screen="growth"] .topbar {
 .finance-balance-name b, .finance-balance-list li > strong { font-size: 14px; }
 .finance-balance-name small { font-size: 11px; }
 .finance-balance-list li > strong { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+#modal.settings-dialog:has(.ios-settings-screen) {
+  max-height: calc(100dvh - env(safe-area-inset-top) - max(10px, env(safe-area-inset-bottom))) !important;
+  border: 1px solid var(--ios-border) !important;
+}
+#modal:has(.ios-settings-screen) .modal-head {
+  background: var(--ios-canvas) !important;
+  border-bottom: 1px solid var(--ios-border) !important;
+}
+#modal:has(.ios-settings-screen) #modalBody { background: var(--ios-canvas) !important; }
+#modal:has(.ios-settings-screen) #modalClose {
+  width: 44px; height: 44px; color: var(--ios-ink); background: var(--ios-control); border: 1px solid var(--ios-border);
+}
+.ios-settings-screen { display: grid; gap: 14px; padding-bottom: 8px; }
+.ios-settings-screen :is(.settings-profile-card, .v11-theme-card) {
+  background: var(--ios-highlight) !important; border: 1px solid var(--ios-border) !important; border-radius: 17px; margin: 0 !important;
+}
+.ios-settings-screen .settings-avatar {
+  background: var(--ios-control) !important; border: 1px solid var(--ios-border); border-radius: 13px;
+}
+.ios-settings-screen .ios-settings-group {
+  display: grid; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important;
+}
+.ios-settings-screen .ios-settings-group > h2 { font-size: 14px; line-height: 20px; margin: 0 0 6px 3px; color: var(--ios-muted) !important; }
+.ios-settings-screen .ios-settings-group .settings-row {
+  display: grid !important; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  min-height: 56px; margin: 0 !important; padding: 7px 10px !important;
+  background: var(--ios-control) !important; border: 1px solid var(--ios-border) !important; border-radius: 0 !important;
+}
+.ios-settings-screen .ios-settings-group > h2 + .settings-row { border-radius: 14px 14px 0 0 !important; }
+.ios-settings-screen .ios-settings-group .settings-row:last-child { border-bottom-left-radius: 14px !important; border-bottom-right-radius: 14px !important; }
+.ios-settings-screen .ios-settings-group .settings-row + .settings-row { border-top: 0 !important; }
+.ios-settings-screen .settings-row > span { min-width: 0; overflow-wrap: anywhere; }
+.ios-settings-screen .settings-row .settings-icon {
+  display: grid; place-items: center; width: 34px; height: 34px; font-size: 18px;
+  border-radius: 10px; color: var(--ios-positive) !important; background: var(--ios-inset) !important; border: 0 !important;
+}
+.ios-settings-screen .settings-icon svg { width: 18px; height: 18px; }
+.ios-settings-screen .settings-row > b { color: var(--ios-positive) !important; }
+.ios-settings-screen .settings-row small { color: var(--ios-muted) !important; font-size: 12px !important; }
+.ios-settings-screen .settings-row.danger > span, .ios-settings-screen .settings-row.danger > i { color: var(--ios-red) !important; }
+.ios-settings-screen .settings-row:disabled { opacity: .56; }
+.ios-settings-screen .file-row:focus-within,
+.ios-settings-screen button:focus-visible { outline: 2px solid var(--ios-positive); outline-offset: 2px; z-index: 1; }
+.ios-settings-screen .v11-theme-picker { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+.ios-settings-screen .v11-theme-choice { grid-column: auto !important; min-height: 55px !important; padding: 5px 2px !important; }
+.ios-settings-screen .v11-theme-choice > span { width: 20px !important; height: 20px !important; }
+.ios-settings-screen .v11-theme-choice > b { font-size: 11px !important; }

@@ -324,6 +324,18 @@ try {
   assert.equal(await js("document.querySelectorAll('#aosSheetTrigger').length"), 1);
 
   await click('#profileSettingsTrigger');
+  assert.equal(await js("document.querySelectorAll('.ios-settings-group').length"), 5);
+  assert.equal(await js("!!document.querySelector('.v11-theme-card').getClientRects().length"), true);
+  await shot('settings-mobile');
+  await click('[data-theme-inline=light]');
+  assert.equal(await js("document.documentElement.dataset.theme"), 'light');
+  await click('[data-theme-inline=black]');
+  assert.equal(await js("document.documentElement.dataset.theme"), 'black');
+  await click('#securitySettings');
+  assert.match(await getText('#modalTitle'), /Безопасность/);
+  await click('#modalClose');
+  await wait("document.querySelector('#modal[open] .ios-settings-screen')");
+  assert.equal(await js("document.querySelector('#modalBody').scrollHeight > document.querySelector('#modalBody').clientHeight"), true);
   await click('#exportData');
   await wait("window.qaFilename?.endsWith('.json')");
   const backup = await js('window.qaReport');
