@@ -283,3 +283,23 @@ body[data-screen="tasks"] .task-view-tabs button { min-width: 0; padding-inline:
 .expense-trend-guide { stroke: var(--ios-positive); opacity: .55; stroke-dasharray: 2 4; }
 .expense-trend-point { fill: var(--ios-positive); stroke: var(--ios-canvas); stroke-width: 2; }
 .expense-trend-slider { display: block; width: 100%; min-height: 32px; margin: 0; accent-color: var(--ios-positive); }
+
+body[data-screen="growth"] .topbar {
+  background: var(--ios-canvas) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.ios-goal-list { display: grid; gap: 8px; }
+.ios-goal-row { min-width: 0; padding: 13px; border: 1px solid var(--ios-border); border-radius: 16px; background: var(--ios-surface); }
+.ios-goal-head, .ios-goal-amount, .ios-goal-meta, .ios-goal-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.ios-goal-head { flex-wrap: nowrap; }
+.ios-goal-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.ios-goal-head .ios-icon-tile { flex-basis: 34px; height: 34px; }
+.ios-goal-percent { color: var(--ios-positive) !important; font-size: 17px; }
+.ios-goal-amount { margin-top: 8px; font-variant-numeric: tabular-nums; }
+.ios-goal-amount strong { font-size: 17px; }
+.ios-goal-meta { min-height: 0; }
+.ios-goal-row p { margin: 7px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.ios-goal-actions { justify-content: flex-end; gap: 0 10px; }
+.ios-goal-actions button { min-height: 44px; padding-inline: 3px; border: 0; background: transparent; color: var(--ios-muted); font-size: 13px; }
+.ios-goal-actions :is(.edit-goal, .edit-life, .mark-life-done) { color: var(--ios-positive); }
