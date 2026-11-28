@@ -889,7 +889,8 @@
     const daysInMonth = endOfMonth(monthStart).getDate();
     const daysElapsed = isCurrentMonth ? now.getDate() : daysInMonth;
     const projectedExpense = isCurrentMonth && daysElapsed > 0 ? Math.round(monthExpense / daysElapsed * daysInMonth) : monthExpense;
-    const remainingLimit = Number(state.profile.monthlyExpenseLimit || 0) - monthExpense;
+    const expenseLimit = expenseLimitForMonth(selectedKey);
+    const remainingLimit = expenseLimit - monthExpense;
 
     return {
       assets, investment, liquid, cushion, debt, expected, capital, upcomingPayments, freeBalance,
@@ -898,7 +899,7 @@
       monthIncome, previousMonthIncome,
       monthSalary, previousMonthSalary,
       todayExpense, monthBalance, savingsRate, optionalExpense, categoryRows, projectedExpense, remainingLimit,
-      weekStart, weekEnd: todayEnd, monthStart, monthEnd: currentEnd, selectedMonth: selectedKey, isCurrentMonth
+      weekStart, weekEnd: todayEnd, monthStart, monthEnd: currentEnd, selectedMonth: selectedKey, isCurrentMonth, expenseLimit
     };
   }
 
@@ -938,10 +939,10 @@
       }
     }
 
-    if (analytics.projectedExpense > state.profile.monthlyExpenseLimit) {
-      insights.push({ cls: 'danger', text: `При текущем темпе расходы месяца могут составить ${money(analytics.projectedExpense)}. Это выше лимита на ${money(analytics.projectedExpense - state.profile.monthlyExpenseLimit)}.` });
-    } else if (analytics.monthExpense > 0) {
-      insights.push({ cls: '', text: `Прогноз расходов к концу месяца - ${money(analytics.projectedExpense)} при лимите ${money(state.profile.monthlyExpenseLimit)}.` });
+    if (analytics.expenseLimit > 0 && analytics.projectedExpense > analytics.expenseLimit) {
+      insights.push({ cls: 'danger', text: `При текущем темпе расходы месяца могут составить ${money(analytics.projectedExpense)}. Это выше лимита на ${money(analytics.projectedExpense - analytics.expenseLimit)}.` });
+    } else if (analytics.expenseLimit > 0 && analytics.monthExpense > 0) {
+      insights.push({ cls: '', text: `Прогноз расходов к концу месяца - ${money(analytics.projectedExpense)} при лимите ${money(analytics.expenseLimit)}.` });
     }
 
     if (analytics.monthExpense > 0 && analytics.optionalExpense > 0) {
@@ -1747,15 +1748,6 @@
     return `${Math.round(number)}`;
   }
 
-  function incomeSourceTotals(analytics) {
-    const incomes = transactionsInRange('income', analytics.monthStart, analytics.monthEnd);
-    const salary = sum(incomes.filter(tx => tx.category === 'salary').map(tx => tx.amount));
-    const clients = sum(incomes.filter(tx => tx.category === 'client').map(tx => tx.amount));
-    const ownProjects = sum(incomes.filter(tx => tx.category === 'project_income').map(tx => tx.amount));
-    const other = Math.max(0, analytics.monthIncome - salary - clients - ownProjects);
-    return { salary, clients, ownProjects, projectsTotal: clients + ownProjects, other };
-  }
-
   let financeOverviewPeriod = 'month';
 
   function expenseTrendMarkup(bins, monthly) {
@@ -1843,18 +1835,19 @@
       const label = groupByMonth ? monthLabel(date) : dateText(localISO(date));
       bins.push({ label, value: byDate.get(groupByMonth ? monthKey(date) : localISO(date)) || 0 });
     }
-    const limit = Number(state.profile.monthlyExpenseLimit) || 0;
+    const limit = analytics.expenseLimit;
     const percent = limit > 0 ? Math.round(analytics.monthExpense / limit * 1000) / 10 : 0;
     const remaining = limit - analytics.monthExpense;
     const fmt = value => dashboardMoney.format(value) + ' ₽';
     return `
       <div class="ios-segments" aria-label="Период финансов">${[['day','Сегодня'],['week','Неделя'],['month','Месяц'],['year','Год']].map(([id, label]) => `<button type="button" data-ios-finance-period="${id}" aria-pressed="${id === financeOverviewPeriod}">${label}</button>`).join('')}</div>
       <section class="ios-panel ios-highlight">
-        <div class="ios-panel-heading"><h2>${headingIcon('wallet', 'Месячный бюджет')}</h2><label class="ios-inline-picker"><span class="ios-sr">Месяц</span><select id="financeMonthPicker">${monthsForSelect().map(key => `<option value="${key}" ${key === analytics.selectedMonth ? 'selected' : ''}>${escapeHtml(monthName(key))}</option>`).join('')}</select></label></div>
+        <div class="ios-panel-heading"><h2>${headingIcon('wallet', 'Расходы')}</h2><label class="ios-inline-picker"><span class="ios-sr">Месяц</span><select id="financeMonthPicker">${monthsForSelect().map(key => `<option value="${key}" ${key === analytics.selectedMonth ? 'selected' : ''}>${escapeHtml(monthName(key))}</option>`).join('')}</select></label></div>
         <div class="ios-budget-values">
           <div><small>Потрачено за месяц</small><strong>${fmt(analytics.monthExpense)}</strong></div>
           <div><small>Лимит на месяц</small><strong>${limit > 0 ? fmt(limit) : 'Не задан'}</strong></div>
         </div>
+        <button id="editExpenseLimit" type="button" class="link-btn">Изменить лимит</button>
         ${limit > 0 ? `<progress class="ios-progress" value="${Math.min(100, Math.max(0, percent))}" max="100" aria-label="Использовано бюджета"></progress><div class="ios-split"><small>Использовано: ${numberText(percent)}%</small><small class="${remaining < 0 ? 'ios-negative' : 'ios-positive'}">${remaining < 0 ? 'Сверх лимита: ' : 'Осталось: '}${fmt(Math.abs(remaining))}</small></div>` : ''}
       </section>
       <h2 class="finance-period-title">Итоги · ${escapeHtml(periodLabel)}</h2>
@@ -1888,41 +1881,38 @@
     bindExpenseTrend();
   }
 
+  function expenseLimitForMonth(key) {
+    return Number(state.profile.monthlyExpenseLimits?.[key] ?? state.profile.monthlyExpenseLimit) || 0;
+  }
+
+  function openExpenseLimit() {
+    const key = financeSelectedMonth || monthKey(new Date());
+    const current = expenseLimitForMonth(key);
+    openModal('Лимит расходов', `
+      <label class="field">${escapeHtml(monthName(key))}
+        <input name="expenseLimit" type="number" inputmode="decimal" min="0" step="0.01" required value="${current}">
+      </label>
+      <p class="ios-tool-note">Укажи 0, чтобы отключить лимит на этот месяц.</p>
+    `, form => {
+      const value = form.elements.expenseLimit.valueAsNumber;
+      if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(Math.round(value * 100))) return false;
+      state.profile.monthlyExpenseLimits = { ...state.profile.monthlyExpenseLimits, [key]: Math.round(value * 100) / 100 };
+      return true;
+    }, { dialogClass: 'ios-finance-tool-dialog' });
+  }
+
   function openFinanceCapital() {
     const analytics = getFinanceAnalytics(financeSelectedMonth);
-    const sources = incomeSourceTotals(analytics);
-    const progress = Math.max(0, Math.min(100, Math.round(analytics.capital / Math.max(1, state.profile.capitalTarget) * 100)));
-    const capitalSeries = estimatedCapitalSeries(6);
-    const previousCapital = capitalSeries.length > 1 ? Number(capitalSeries.at(-2)?.capital || 0) : 0;
-    const capitalChange = previousCapital ? percentageChange(analytics.capital, previousCapital) : null;
-    openModal('Капитал', `
-      <section class="ios-panel finance-capital-panel">
-        <div class="finance-hero-head">
-          <div><p class="eyebrow">Общий капитал · сейчас</p><div class="kpi">${money(analytics.capital)}</div></div>
-          <div class="finance-head-actions">
-            <span class="compare ${capitalChange === null ? 'neutral' : capitalChange >= 0 ? 'good' : 'bad'}">${capitalChange === null ? 'Нет базы' : `${capitalChange >= 0 ? '↑' : '↓'} ${Math.abs(capitalChange)}%`}</span>
-          </div>
-        </div>
+    const series = estimatedCapitalSeries(6);
+    const target = Number(state.profile.capitalTarget) || 0;
+    const progress = target > 0 ? Math.max(0, Math.min(100, Math.round(analytics.capital / target * 100))) : 0;
+    openModal('Динамика капитала', `
+      <section class="ios-panel">
         <p class="ios-tool-note">Оценка динамики по операциям за 6 месяцев</p>
-        ${heroSparkline(capitalSeries)}
-        <div class="capital-breakdown"><span><small>Активы</small>${money(analytics.assets)}</span><span><small>Долги</small>${money(analytics.debt)}</span><span><small>Ликвидно</small>${money(analytics.liquid)}</span></div>
-        <h3>${escapeHtml(monthName(analytics.selectedMonth))}</h3>
-        <div class="finance-master-grid">
-          <div><small>Заработано за месяц</small><strong>${money(analytics.monthIncome)}</strong></div>
-          <div><small>Зарплата</small><strong>${money(sources.salary)}</strong></div>
-          <div><small>Клиенты и проекты</small><strong>${money(sources.projectsTotal)}</strong></div>
-          <div><small>Расходы за месяц</small><strong>${money(analytics.monthExpense)}</strong></div>
-          <div><small>Расходы за неделю</small><strong>${money(analytics.weekExpense)}</strong><em>Текущая неделя</em></div>
-          <div><small>Свободный остаток</small><strong>${money(analytics.freeBalance)}</strong></div>
-        </div>
-        <section class="finance-source-details">
-          <h3>Структура дохода за месяц</h3>
-          <div class="finance-source-row"><span>Клиенты</span><b>${money(sources.clients)}</b></div>
-          <div class="finance-source-row"><span>Свои проекты</span><b>${money(sources.ownProjects)}</b></div>
-          <div class="finance-source-row"><span>Другие доходы</span><b>${money(sources.other)}</b></div>
-        </section>
-        <div class="metric-row goal-row"><span>Цель: ${money(state.profile.capitalTarget)}</span><strong>${progress}%</strong></div>
-        <div class="progress"><span style="width:${progress}%"></span></div>
+        ${heroSparkline(series)}
+        ${analytics.debt > 0 ? `<div class="ios-split"><span>Чистый капитал с учётом долгов</span><strong>${money(analytics.capital)}</strong></div>` : ''}
+        ${target > 0 ? `<div class="ios-split"><span>Цель по капиталу · ${money(target)}</span><strong>${progress}%</strong></div>
+          <progress class="ios-progress" aria-label="Цель по капиталу" max="100" value="${progress}"></progress>` : ''}
       </section>
     `, null, { hideActions: true, dialogClass: 'ios-finance-tool-dialog' });
   }
@@ -1950,14 +1940,6 @@
     renderMonth(initialMonth);
   }
 
-  function openInvestmentOverview() {
-    const accounts = state.accounts.filter(account => account.type === 'investment' || /инвестиц/i.test(account.name));
-    openModal('Инвестиции', `
-      <section class="ios-panel"><h3>Счета для пополнения</h3>
-        ${accounts.length ? `<ul class="ios-category-list">${accounts.map(account => `<li><span>${escapeHtml(account.name)}</span><strong>${dashboardMoney.format(account.balance)} ₽</strong></li>`).join('')}</ul>` : '<p>Инвестиционных счетов пока нет.</p>'}
-      </section><p class="ios-tool-note">Брокерский портфель учитывается отдельно. Здесь показаны суммы, отложенные на пополнение.</p>`, null, { hideActions: true, dialogClass: 'ios-finance-tool-dialog' });
-  }
-
   function financeTabContent(tab, analytics) {
     if (tab === 'operations') return renderFinanceOperations();
     if (tab === 'accounts') return renderFinanceAccounts(analytics);
@@ -1968,11 +1950,9 @@
   function renderFinanceOverview() {
     const shortcuts = [
       ['openFinanceIncomeTarget', 'target', 'Цель по доходу'],
-      ['openFinanceCapital', 'wallet', 'Капитал'],
       ['openMonthCompare', 'chart', 'Сравнение месяцев'],
       ['openFinancialCalendar', 'calendar', 'Финансовый календарь'],
-      ['openRecurringRules', 'history', 'Регулярные операции'],
-      ['iosInvestments', 'trend', 'Инвестиции']
+      ['openRecurringRules', 'history', 'Регулярные операции']
     ];
     return `<section class="ios-panel finance-tools-panel" aria-labelledby="financeToolsTitle">
       <h2 id="financeToolsTitle">Инструменты</h2>
@@ -2061,6 +2041,7 @@
         <small>Общий остаток</small>
         <strong class="finance-balance-total">${money(analytics.assets)}</strong>
         ${accounts.length ? `<ul class="finance-balance-list">${accounts.map(accountItem).join('')}</ul>` : empty('Добавьте карту, наличные или накопительный счёт.')}
+        <button id="openFinanceCapital" class="ios-shortcut" type="button">${uiIcon('trend')}<span>Динамика капитала</span>${uiIcon('arrow')}</button>
       </section>`;
   }
 
@@ -2068,7 +2049,7 @@
     const cushion = isCushionAccount(account);
     return `<li class="ios-finance-row ${cushion ? 'cushion-account' : ''}">
       <span class="ios-icon-tile">${uiIcon(cushion ? 'shield' : account.type === 'investment' ? 'trend' : 'wallet')}</span>
-      <div class="item-main"><div class="item-title">${escapeHtml(account.name)}</div><div class="item-meta">${[account.isDefault ? 'Основной счёт' : cushion ? 'Финансовая подушка' : null, accountTypeText(account.type)].filter(Boolean).join(' · ')}</div></div>
+      <div class="item-main"><div class="item-title">${escapeHtml(account.name)}</div><div class="item-meta">${[account.isDefault ? 'Основной счёт' : cushion ? 'Финансовая подушка' : account.type === 'investment' || /инвестиц/i.test(account.name) ? 'На пополнение брокера' : null, accountTypeText(account.type)].filter(Boolean).join(' · ')}</div></div>
       <div class="amount-block"><strong>${money(account.balance)}</strong><div class="item-actions"><button class="mini-btn edit-account" type="button" aria-label="Изменить счёт" data-id="${account.id}">✎</button><button class="mini-btn delete-account" type="button" aria-label="Удалить счёт" data-id="${account.id}">×</button></div></div>
     </li>`;
   }
@@ -2108,10 +2089,10 @@
   }
 
   function bindFinanceActions() {
+    $('#editExpenseLimit')?.addEventListener('click', openExpenseLimit);
     $('#financeMonthPicker')?.addEventListener('change', event => { financeSelectedMonth = event.target.value || financeSelectedMonth; renderFinance(); });
     $('#openFinanceIncomeTarget')?.addEventListener('click', openFinanceIncomeTarget);
     $('#openFinanceCapital')?.addEventListener('click', openFinanceCapital);
-    $('#iosInvestments')?.addEventListener('click', openInvestmentOverview);
     $('#openMonthCompare')?.addEventListener('click', openMonthComparisonModal);
     $('#openFinancialCalendar')?.addEventListener('click', () => openFinancialCalendar(financeSelectedMonth));
     $('#openRecurringRules')?.addEventListener('click', openRecurringRules);
@@ -2729,9 +2710,9 @@
     const profile = state.workoutProfile || freshState().workoutProfile;
     const previousWeight = Number(latest?.weight || profile.weight || profile.startWeight || 0);
     openModal('Записать вес', `
-      <div class="settings-help-card"><b>Предыдущий вес: ${previousWeight || 0} кг</b><p>Записывай факт. Система сама посчитает, сколько кг ушло или вернулось, этот маленький предатель.</p></div>
-      <div class="form-grid"><div class="field"><label>Дата</label><input name="date" type="date" value="${todayISO()}"></div><div class="field"><label>Вес, кг</label><input name="weight" type="number" min="30" step="0.1" required value="${previousWeight || ''}"></div></div><div class="field"><label>Комментарий</label><input name="notes" placeholder="Самочувствие, питание, тренировка"></div>
-    `, form => { const data = Object.fromEntries(new FormData(form)); const weight = Number(data.weight||0); if (weight <= 0) return false; const prev = state.bodyLogs.filter(log => log.date < (data.date || todayISO())).sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0]; const base = Number(prev?.weight || state.workoutProfile?.startWeight || weight); state.bodyLogs.push({ id: uid(), date: data.date || todayISO(), weight, change: Number((weight - base).toFixed(1)), notes:data.notes || '', createdAt:new Date().toISOString() }); state.workoutProfile.weight = weight; if (!state.workoutProfile.startWeight) state.workoutProfile.startWeight = weight; return true; });
+      ${previousWeight > 0 ? `<p class="ios-tool-note">Предыдущий вес <strong>${previousWeight} кг</strong></p>` : ''}
+      <label class="field">Вес, кг<input name="weight" type="number" inputmode="decimal" min="30" step="0.1" required value="${previousWeight || ''}"></label><label class="field">Дата<input name="date" type="date" value="${todayISO()}" required></label><div class="field"><label>Комментарий</label><input name="notes" placeholder="Самочувствие, питание, тренировка"></div>
+    `, form => { const data = Object.fromEntries(new FormData(form)); const weight = Number(data.weight||0); if (weight <= 0) return false; const prev = state.bodyLogs.filter(log => log.date < (data.date || todayISO())).sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0]; const base = Number(prev?.weight || state.workoutProfile?.startWeight || weight); state.bodyLogs.push({ id: uid(), date: data.date || todayISO(), weight, change: Number((weight - base).toFixed(1)), notes:data.notes || '', createdAt:new Date().toISOString() }); state.workoutProfile.weight = weight; if (!state.workoutProfile.startWeight) state.workoutProfile.startWeight = weight; return true; }, { dialogClass: 'ios-finance-tool-dialog' });
   }
 
   function bindHabitDragAndDrop() {
@@ -3163,8 +3144,10 @@
     const latest = state.transactions.filter(tx => tx.type === 'expense')
       .sort((a, b) => String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)));
     const known = new Set(categories.map(([key]) => key));
-    const recent = [...new Set([selected, ...latest.map(tx => tx.category), 'groceries', 'cafes', 'transport'].filter(key => known.has(key)))].slice(0, 4);
-    return `<div class="ios-operation-categories"><span>Недавние категории</span><div class="expense-category-grid category-favorites">
+    const base = ['groceries', 'cafes', 'transport', 'taxi', 'housing', 'health'];
+    const personal = [selected, ...latest.map(tx => tx.category)].find(key => known.has(key) && !base.includes(key));
+    const recent = [...new Set([personal, ...base].filter(key => known.has(key)))];
+    return `<div class="ios-operation-categories"><span>Быстрые категории</span><div class="expense-category-grid category-favorites">
       ${recent.map(key => quickCategoryButton(key, categories.find(([id]) => id === key)[1], selected)).join('')}</div></div>`;
   }
 
@@ -4001,7 +3984,7 @@
         <div class="field"><label>Цель дохода на месяц, ₽</label><input name="monthlyIncomeTarget" id="monthlyIncomeTarget" type="number" min="0" value="${selectedIncomeTarget}"></div>
       </div>
       <div class="form-grid"><div class="field"><label>Цель капитала, ₽</label><input name="capitalTarget" type="number" min="0" value="${state.profile.capitalTarget}"></div><div class="field"><label>Цель подушки, ₽</label><input name="cushionTarget" type="number" min="0" value="${state.profile.cushionTarget}"></div></div>
-      <div class="field"><label>Лимит расходов на месяц, ₽</label><input name="monthlyExpenseLimit" type="number" min="0" value="${state.profile.monthlyExpenseLimit}"></div>
+      <div class="field"><label>Лимит расходов по умолчанию, ₽</label><input name="monthlyExpenseLimit" type="number" min="0" step="0.01" value="${state.profile.monthlyExpenseLimit}"></div>
     `, form => {
       const data = Object.fromEntries(new FormData(form));
       const incomeMonth = String(data.incomeTargetMonth || monthKey(new Date()));
@@ -4264,7 +4247,7 @@
         <section class="settings-list ios-settings-group"><h2>Помощь</h2>
           <button class="settings-row" type="button" id="openKnowledgeBase"><i class="settings-icon">◫</i><span>База мыслей<small>${state.notes.length} записей · ${state.noteFolders.length} папок</small></span><b>›</b></button>
           <button class="settings-row" type="button" id="installHelp"><i class="settings-icon">▯</i><span>Установка на iPhone<small>Добавить на экран «Домой»</small></span><b>›</b></button>
-          <button class="settings-row" type="button" id="lockNow" ${security.pinEnabled || security.faceIdEnabled ? '' : 'disabled'}><i class="settings-icon">⌁</i><span>Заблокировать сейчас<small>Проверить Face ID или PIN</small></span><b>›</b></button>
+          <button class="settings-row" type="button" id="lockNow"><i class="settings-icon">⌁</i><span>${security.pinEnabled || security.faceIdEnabled ? 'Заблокировать сейчас<small>Проверить Face ID или PIN</small>' : 'Настроить блокировку<small>Выбрать Face ID или PIN</small>'}</span><b>›</b></button>
         </section>
         <section class="settings-list ios-settings-group"><h2>Сброс данных</h2><button class="settings-row danger" type="button" id="resetData"><i class="settings-icon">×</i><span>Сбросить все данные<small>Действие нельзя отменить</small></span><b>›</b></button></section>
         <p class="app-version">Alexander OS · ${escapeHtml(window.ALEXANDER_OS_BUILD || '2.1')}</p>
@@ -4273,16 +4256,21 @@
     $('#profileSettings')?.addEventListener('click', openProfileSettings);
     $('#securitySettings')?.addEventListener('click', openSecuritySettings);
     $('#financePreferences')?.addEventListener('click', openFinancePreferences);
-    $('#lockNow')?.addEventListener('click', () => lockApp());
+    $('#lockNow')?.addEventListener('click', () => {
+      if (security.pinEnabled || security.faceIdEnabled) lockApp();
+      else openSecuritySettings();
+    });
     $('#openKnowledgeBase')?.addEventListener('click', openKnowledgeBase);
     $('#openHistory')?.addEventListener('click', openHistoryManager);
     $('#openTrash')?.addEventListener('click', openTrashManager);
     $('#openDiagnostics')?.addEventListener('click', openDiagnostics);
     $('#openRecurringFromSettings')?.addEventListener('click', openRecurringRules);
-    $('#notificationSettings')?.addEventListener('click', requestNotifications);
+    $('#notificationSettings')?.addEventListener('click', openNotificationPreferences);
     $('#budgetSettings')?.addEventListener('click', openBudgetModule);
     $('#bodySettings')?.addEventListener('click', openBodyProfileModal);
-    $('#installHelp')?.addEventListener('click', () => alert('Открой приложение в Safari, нажми «Поделиться», затем «На экран Домой» и «Добавить».'));
+    $('#installHelp')?.addEventListener('click', () => openModal('Установка на iPhone', `
+      <ol class="ios-settings-steps"><li>Открой Alexander OS в Safari.</li><li>Нажми «Поделиться».</li><li>Выбери «На экран Домой», затем «Добавить».</li></ol>
+    `, null, { hideActions: true }));
     $('#exportData')?.addEventListener('click', exportData);
     $('#exportEncryptedData')?.addEventListener('click', exportEncryptedData);
     $('#exportChatGPT')?.addEventListener('click', exportChatGPTData);
@@ -4298,7 +4286,10 @@
       if (!confirm('Точно удалить все данные и вернуть стартовую версию?')) return;
       state = freshState();
       saveState();
+      closeModal();
+      applyTheme();
       render();
+      toast('Данные сброшены');
     });
   }
 
@@ -4307,6 +4298,28 @@
     modal.classList.add('settings-dialog');
     renderSettings(modalBody);
     requestAnimationFrame(() => { modalBody.scrollTop = 0; });
+  }
+
+  function openNotificationPreferences() {
+    const supported = 'Notification' in window && 'serviceWorker' in navigator;
+    const permitted = supported && Notification.permission === 'granted' && state.profile.notificationsEnabled;
+    const blocked = supported && Notification.permission === 'denied';
+    openModal('Уведомления', `
+      <p class="ios-tool-note">${!supported ? 'Для уведомлений на iPhone открой Alexander OS с экрана «Домой».' :
+        blocked ? 'Разреши уведомления для Alexander OS в настройках iPhone или браузера.' :
+        permitted ? 'Напоминания включены на этом устройстве.' : 'Включи уведомления и напоминания о задачах.'}</p>
+      ${supported && !blocked ? `<button type="button" class="btn primary" id="toggleDeviceNotifications">${permitted ? 'Выключить' : 'Включить'}</button>` : ''}
+    `, null, { hideActions: true });
+    $('#toggleDeviceNotifications')?.addEventListener('click', async () => {
+      if (permitted) {
+        state.profile.notificationsEnabled = false;
+        saveState();
+      } else {
+        try { await requestNotifications(); }
+        catch { toast('Не удалось изменить разрешение на уведомления'); }
+      }
+      if (modal.open && modalTitle.textContent === 'Уведомления') openNotificationPreferences();
+    });
   }
 
   async function requestNotifications() {
@@ -4480,7 +4493,7 @@
 - Цель капитала: ${money(state.profile.capitalTarget)}
 - Цель дохода в месяц: ${money(getIncomeTargetForMonth())}
 - Цель подушки: ${money(state.profile.cushionTarget)}
-- Лимит расходов в месяц: ${money(state.profile.monthlyExpenseLimit)}
+- Лимит расходов на текущий месяц: ${analytics.expenseLimit > 0 ? money(analytics.expenseLimit) : 'не задан'}
 
 ## Финансовая сводка
 

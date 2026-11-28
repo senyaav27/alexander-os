@@ -225,7 +225,8 @@ try {
   await shot('quick-add-menu');
   await click('[data-quick=expense]');
   assert.equal(await getText('#modalTitle'), 'Новая операция');
-  assert.equal(await js("document.querySelectorAll('.ios-operation-categories button').length <= 4"), true);
+  assert.match(await getText('.ios-operation-categories'), /Продукты.*Транспорт.*Такси/);
+  assert.equal(await js("document.querySelector('.ios-operation-context input').getBoundingClientRect().bottom <= document.querySelector('.ios-operation-context select').getBoundingClientRect().top"), true);
   await shot('operation-compact');
   await click('#modalClose');
   await click('[data-finance-tab=overview]');
@@ -236,7 +237,7 @@ try {
     const actual = await js("Array.from(document.querySelectorAll('.ios-stat strong')).map(e=>e.textContent.replace(/\\s+/g,' '))");
     assert.equal(await js("document.querySelectorAll('.finance-balance-summary').length"), 0);
     assert.deepEqual(actual, values, period);
-    assert.match(await getText('.ios-panel-heading h2'), /Месячный бюджет/);
+    assert.match(await getText('.ios-panel-heading h2'), /^Расходы$/);
   }
   assert.match(await getText('.finance-period-title'), /2026/);
   assert.match(await getText('.ios-category-list'), /Транспорт/);
@@ -250,6 +251,16 @@ try {
   await click('[data-ios-finance-period=week]');
   assert.equal(await js("!!document.querySelector('#expenseTrend polyline')"), true);
   await click('[data-ios-finance-period=month]');
+  await click('#editExpenseLimit');
+  await set('[name=expenseLimit]', '300.25');
+  await click('#modalSubmit');
+  assert.match(await getText('.ios-budget-values'), /300,25 ₽/);
+  assert.match(await getText('#app'), /Сверх лимита: 19,75 ₽/);
+  await shot('finance-expense-limit');
+  await js("{const month=document.querySelector('#financeMonthPicker');month.value='2026-10';month.dispatchEvent(new Event('change'))}");
+  assert.match(await getText('.ios-budget-values'), /50 000 ₽/);
+  await js("{const month=document.querySelector('#financeMonthPicker');month.value='2026-11';month.dispatchEvent(new Event('change'))}");
+  assert.match(await getText('.ios-budget-values'), /300,25 ₽/);
 
   await click('[data-screen=dashboard]');
   await click('#aosSheetTrigger');
@@ -278,6 +289,11 @@ try {
   await set('#modal [name=unit]', '₽');
   await click('#modalSubmit');
   assert.match(await getText('.ios-goal-row'), /89%.*89,31 ₽.*100 ₽/);
+  await click('[data-goal-view=dream]');
+  await click('#iosAddLifeItem');
+  await set('#modal [name=title]', 'QA synthetic dream');
+  await click('#modalSubmit');
+  await click('[data-goal-view=goals]');
   await click('.edit-goal');
   assert.equal(await js("document.querySelector('#modal [name=current]').value"), '89.31');
   await click('#modalClose');
@@ -291,6 +307,8 @@ try {
   let sheets = await sheetRows();
   assert.equal(sheets['AOS_Операции'].length, after.transactions.length + 1);
   assert.equal(sheets['AOS_Переводы'].length, 2);
+  assert.equal(sheets['AOS_Желания_и_мечты'].filter(row => row[1] === 'QA synthetic dream' && row[2] === 'dream').length, 1);
+  assert.deepEqual(sheets['AOS_Лимиты'].slice(1), [['default','По умолчанию',50000],['2026-11','2026-11',300.25]]);
   assert.equal(sheets['AOS_Задачи'].filter(row=>row.includes('QA synthetic task')).length,1);
   assert.equal(sheets['AOS_Проекты'].filter(row=>row.includes('Синтетический проект')).length,1);
   assert.equal(sheets['AOS_Цели'].filter(row=>row.includes('QA synthetic goal')).length,1);
@@ -359,6 +377,43 @@ try {
   await click('#modalClose');
   await wait("document.querySelector('#modal[open] .ios-settings-screen')");
   assert.equal(await js("document.querySelector('#modalBody').scrollHeight > document.querySelector('#modalBody').clientHeight"), true);
+  const themeColors = new Set();
+  for (const theme of ['emerald','neonlime','graphite','light','black']) {
+    await click('[data-theme-inline=' + theme + ']');
+    themeColors.add(await js("getComputedStyle(document.documentElement).getPropertyValue('--ios-canvas').trim()"));
+    assert.equal((await state()).profile.theme, theme);
+  }
+  assert.equal(themeColors.size, 5);
+  for (const [id, title] of [
+    ['profileSettings','Профиль'], ['financePreferences','Финансы и цели'],
+    ['notificationSettings','Уведомления'], ['budgetSettings','Деньги до зарплаты'],
+    ['bodySettings','Параметры тела'], ['openHistory','История изменений'],
+    ['openTrash','Корзина'], ['openDiagnostics','Диагностика системы'],
+    ['openRecurringFromSettings','Регулярные операции'], ['openKnowledgeBase','База мыслей'],
+    ['installHelp','Установка на iPhone'], ['lockNow','Безопасность']
+  ]) {
+    await click('#' + id);
+    assert.match(await getText('#modalTitle'), new RegExp(title), id);
+    if (id === 'profileSettings') {
+      await set('[name=name]', 'Тестовый профиль');
+      await click('#modalSubmit');
+      await wait("document.querySelector('#modal[open] .ios-settings-screen')");
+      assert.match(await getText('#profileSettings'), /Тестовый профиль/);
+      continue;
+    }
+    await click('#modalClose');
+    await wait("document.querySelector('#modal[open] .ios-settings-screen')");
+  }
+  await js('window.confirm = () => false');
+  await click('#resetData');
+  assert.equal((await state()).transactions.length, after.transactions.length);
+  await js('window.confirm = () => true');
+  await js("window.prompt = () => 'synthetic-test-password'");
+  await click('#exportEncryptedData');
+  await wait("window.qaFilename?.endsWith('.aos')");
+  assert.equal(await js("JSON.parse(window.qaReport).format"), 'AlexanderOSEncryptedBackup');
+  await click('#exportChatGPT');
+  await wait("window.qaFilename?.endsWith('.md')");
   await click('#exportData');
   await wait("window.qaFilename?.endsWith('.json')");
   const backup = await js('window.qaReport');
@@ -371,6 +426,13 @@ try {
   assert.deepEqual((await state()).accountTransfers.map(item=>item.id),saved.accountTransfers.map(item=>item.id));
   await click('#modalClose');
   await click('[data-screen=dashboard]');
+  await click('#globalAdd');
+  await click('[data-quick=weight]');
+  assert.equal(await getText('#modalTitle'), 'Записать вес');
+  await set('#modal [name=weight]', '88.8');
+  await shot('weight-entry');
+  await click('#modalSubmit');
+  assert.equal((await state()).bodyLogs.at(-1).weight, 88.8);
   await click('#homeQuickIncome');
   await send('Emulation.setDeviceMetricsOverride', { width: 402, height: 440, deviceScaleFactor: 3, mobile: true });
   await wait("document.querySelector('#modalSubmit').getBoundingClientRect().bottom <= visualViewport.height");
@@ -474,7 +536,8 @@ try {
   await waitTime(160);
   assert.equal(await js("document.querySelector('#floatingAdd').getAttribute('aria-hidden')"), 'true');
   assert.equal(await js("document.querySelector('.finance-tool-list').getBoundingClientRect().bottom <= document.querySelector('.bottom-nav').getBoundingClientRect().top"), true);
-  for (const [id, title] of [['openFinanceIncomeTarget','Цель по доходу'],['openFinanceCapital','Капитал'],['openMonthCompare','Сравнение периодов'],['openFinancialCalendar','Финансовый календарь'],['openRecurringRules','Регулярные операции'],['iosInvestments','Инвестиции']]) {
+  assert.equal(await js("document.querySelectorAll('#openFinanceCapital,#iosInvestments').length"), 0);
+  for (const [id, title] of [['openFinanceIncomeTarget','Цель по доходу'],['openMonthCompare','Сравнение периодов'],['openFinancialCalendar','Финансовый календарь'],['openRecurringRules','Регулярные операции']]) {
     await click('#' + id);
     assert.match(await getText('#modalTitle'), new RegExp(title));
     const sheet = await js(`(() => {
@@ -484,17 +547,12 @@ try {
     })()`);
     assert.equal(sheet[0], true, id);
     assert.ok(sheet[2] <= sheet[3] + 1, id + ' horizontal overflow');
-    if (id === 'openFinanceIncomeTarget' || id === 'iosInvestments') assert.ok(sheet[1] < 430, id + ' unnecessarily tall sheet');
+    if (id === 'openFinanceIncomeTarget') assert.ok(sheet[1] < 430, id + ' unnecessarily tall sheet');
     if (id === 'openFinancialCalendar') {
       await click('[data-calendar-day="2026-11-28"]');
       assert.match(await getText('#calendarDayDetails'), /500 ₽.*250 ₽/);
     }
     await shot('finance-tool-' + id);
-    if (id === 'openFinanceCapital') {
-      assert.match(await getText('.finance-capital-panel .kpi'), /90 507,31 ₽/);
-      assert.match(await getText('.finance-capital-panel'), /ноябрь 2026/);
-      assert.match(await getText('.finance-capital-panel'), /15 407,06 ₽/);
-    }
     if (id === 'openMonthCompare') {
       assert.match(await getText('#modalBody'), /Доходы минус расходы/);
     }
@@ -507,6 +565,12 @@ try {
   await js('window.scrollTo(0,0)');
   await click('[data-finance-tab=accounts]');
   await shot('finance-all-balances');
+  assert.equal(await js("document.querySelectorAll('#openFinanceCapital').length"), 1);
+  await click('#openFinanceCapital');
+  assert.match(await getText('#modalTitle'), /Динамика капитала/);
+  assert.equal(await js("Boolean(document.querySelector('#modalBody svg'))"), true);
+  await shot('finance-capital-trend');
+  await click('#modalClose');
   assert.equal(await js("document.querySelectorAll('.finance-balance-summary').length"), 1);
   assert.equal(await js("document.querySelectorAll('.finance-balance-list li').length"), initial.accounts.length);
   assert.match(await getText('.finance-balance-list'), /15 407,06 ₽.*75 100,25 ₽/);
