@@ -307,14 +307,6 @@ body[data-screen="growth"] .topbar {
 .finance-balance-summary > small { display: block; margin-top: 10px; }
 .finance-balance-total { display: block; margin-top: 2px; color: var(--ios-ink) !important; font-size: clamp(27px, 8vw, 36px); line-height: 1.15; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .finance-balance-list { display: grid; margin: 10px 0 0; padding: 0; list-style: none; }
-.finance-balance-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 8px; padding-block: 8px; border-top: 1px solid var(--ios-border); }
-.finance-balance-list .ios-icon-tile { width: 31px; height: 31px; }
-.finance-balance-list .ios-icon { width: 17px; height: 17px; }
-.finance-balance-name { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.finance-balance-name b, .finance-balance-list li > strong { font-size: 14px; }
-.finance-balance-name small { font-size: 11px; }
-.finance-balance-list li > strong { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-
 #modal.settings-dialog:has(.ios-settings-screen) {
   max-height: calc(100dvh - env(safe-area-inset-top) - max(10px, env(safe-area-inset-bottom))) !important;
   border: 1px solid var(--ios-border) !important;
@@ -367,9 +359,15 @@ body[data-screen="growth"] .topbar {
 .ios-finance-actions .ios-shortcut { justify-content: center; padding-inline: 6px; gap: 4px; }
 .ios-finance-actions .ios-shortcut span { flex: 0 1 auto; }
 .ios-finance-actions [data-add-transaction="expense"] > svg { color: var(--ios-red); }
-.ios-finance-kpis .ios-panel { padding: 13px; min-height: 0; }
+.ios-finance-kpis > div + div { border-inline-start: 1px solid var(--ios-border); padding-inline-start: 12px; }
 .ios-finance-kpis strong { display: block; margin-top: 4px; font-size: clamp(17px, 5vw, 24px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ios-finance-list { gap: 7px; }
+:is(.ios-finance-register, .finance-balance-summary) .section-head { flex-wrap: wrap; gap: 0 8px; }
+:is(.ios-finance-register, .finance-balance-summary) .ios-finance-row { border: 0; border-top: 1px solid var(--ios-border); border-radius: 0; background: transparent; padding: 10px 0; }
+.ios-finance-register .ios-finance-list { gap: 0; }
+:is(.ios-finance-register, .finance-balance-summary) :is(.link-btn, .mini-btn) { min-height: 44px; }
+.ios-finance-row .amount-block strong.positive, .ios-finance-kpis strong.positive { color: var(--ios-positive); }
+.ios-finance-row .amount-block strong.negative, .ios-finance-kpis strong.negative { color: var(--ios-red); }
 .ios-finance-row {
   display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: start; gap: 8px;
   padding: 10px; border: 1px solid var(--ios-border); border-radius: 14px; background: var(--ios-surface);
