@@ -317,17 +317,45 @@
   function accountOptions(accounts,selectedId='',excludeId=''){return accounts.filter(a=>a.id!==excludeId).map(a=>`<option value="${esc(a.id)}" ${a.id===selectedId?'selected':''}>${esc(a.name)} · ${money(a.balance)}</option>`).join('');}
   function categoryOptions(type,selected=''){const items=type==='income'?INCOME_CATEGORIES:EXPENSE_CATEGORIES;return items.map(([id,label])=>`<option value="${id}" ${id===selected?'selected':''}>${label}</option>`).join('');}
   function ensureAccountDialog(){
-    let dialog=$('#aosAccountFlow');if(dialog)return dialog;dialog=document.createElement('dialog');dialog.id='aosAccountFlow';dialog.className='aos-account-dialog';dialog.innerHTML=`<form class="aos-account-sheet" id="aosAccountFlowForm" novalidate><div class="aos-account-sheet-head"><div><small>Счета</small><h2 id="aosAccountFlowTitle">Операция</h2></div><button type="button" class="aos-account-close" aria-label="Закрыть">×</button></div><div class="aos-operation-tabs" role="tablist"><button type="button" data-aos-mode="transfer" class="active">Перевод</button><button type="button" data-aos-mode="expense">Расход</button><button type="button" data-aos-mode="income">Пополнение</button></div><div id="aosAccountFlowFields"></div><p class="aos-account-error" id="aosAccountFlowError" role="alert"></p><button class="aos-account-submit" type="submit">Перевести</button></form>`;document.body.append(dialog);$('.aos-account-close',dialog).addEventListener('click',()=>dialog.close());dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.addEventListener('cancel',e=>{e.preventDefault();dialog.close();});$('#aosAccountFlowForm',dialog).addEventListener('submit',e=>{e.preventDefault();if(e.currentTarget.reportValidity())saveAccountOperation(e.currentTarget,dialog);});return dialog;
+    let dialog=$('#aosAccountFlow');if(dialog)return dialog;dialog=document.createElement('dialog');dialog.id='aosAccountFlow';dialog.className='aos-account-dialog';dialog.innerHTML=`<form class="aos-account-sheet" id="aosAccountFlowForm" novalidate><div class="aos-account-sheet-head"><div><small>Счета</small><h2 id="aosAccountFlowTitle">Операция</h2></div><button type="button" class="aos-account-close" aria-label="Закрыть">×</button></div><div class="aos-operation-tabs" role="tablist"><button type="button" data-aos-mode="transfer" class="active">Перевод</button><button type="button" data-aos-mode="expense">Расход</button><button type="button" data-aos-mode="income">Доход</button></div><div id="aosAccountFlowFields"></div><p class="aos-account-error" id="aosAccountFlowError" role="alert"></p><button class="aos-account-submit" type="submit">Перевести</button></form>`;document.body.append(dialog);$('.aos-account-close',dialog).addEventListener('click',()=>dialog.close());dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.addEventListener('cancel',e=>{e.preventDefault();dialog.close();});$('#aosAccountFlowForm',dialog).addEventListener('submit',e=>{e.preventDefault();if(e.currentTarget.reportValidity())saveAccountOperation(e.currentTarget,dialog);});return dialog;
   }
   let accountMode='transfer',accountSourceId='';
   function renderAccountFields(dialog){
     const state=loadState();if(!state?.accounts?.length)return;recalcBalances(state);const source=state.accounts.find(a=>a.id===accountSourceId)||state.accounts[0];accountSourceId=source.id;const fields=$('#aosAccountFlowFields',dialog),title=$('#aosAccountFlowTitle',dialog),submit=$('.aos-account-submit',dialog),isTransfer=accountMode==='transfer',isExpense=accountMode==='expense';title.textContent=isTransfer?'Перевод между счетами':isExpense?'Расход со счёта':'Пополнение счёта';submit.textContent=isTransfer?'Перевести':isExpense?'Сохранить расход':'Пополнить';const defaultTarget=state.accounts.find(a=>a.id!==source.id)?.id||'';
     fields.innerHTML=`<label class="aos-field"><span>${isTransfer?'Списать со счёта':isExpense?'Счёт расхода':'Счёт пополнения'}</span><select name="sourceAccountId" id="aosSourceAccount">${accountOptions(state.accounts,source.id)}</select><small>Доступно: <b id="aosSourceBalance">${money(source.balance)}</b></small></label>${isTransfer?`<label class="aos-field"><span>Зачислить на счёт</span><select name="targetAccountId">${accountOptions(state.accounts,defaultTarget,source.id)}</select></label>`:''}<div class="aos-field-grid"><label class="aos-field"><span>Сумма, ₽</span><input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0" required></label><label class="aos-field"><span>Дата</span><input name="date" type="date" value="${todayISO()}" required></label></div>${!isTransfer?`<label class="aos-field"><span>Категория</span><select name="category">${categoryOptions(accountMode,accountMode==='income'?'other_income':'other_expense')}</select></label>`:''}<label class="aos-field"><span>${isTransfer?'Комментарий':'Название'}</span><input name="title" maxlength="90" placeholder="${isTransfer?'Например, в подушку':isExpense?'Например, интернет':'Например, перевод от клиента'}"></label>${isExpense?`<div class="aos-field-grid"><label class="aos-field"><span>Характер</span><select name="necessity"><option value="required">Обязательная</option><option value="optional" selected>Необязательная</option></select></label><label class="aos-field"><span>Контекст</span><select name="scope"><option value="personal" selected>Личная</option><option value="work">Рабочая</option></select></label></div>`:''}<div class="aos-flow-note">${isTransfer?'Перевод меняет только остатки счетов и не попадает в доходы или расходы.':isExpense?'Сумма будет списана именно с выбранного счёта.':'Сумма будет добавлена именно на выбранный счёт.'}</div>`;
-    $('#aosSourceAccount',fields)?.addEventListener('change',e=>{accountSourceId=e.target.value;if(accountMode==='transfer')renderAccountFields(dialog);else{const fresh=loadState();if(!fresh)return;recalcBalances(fresh);const selected=fresh.accounts.find(a=>a.id===accountSourceId);if(selected)$('#aosSourceBalance',fields).textContent=money(selected.balance);}});
+    $('#aosSourceAccount',fields)?.addEventListener('change',e=>{accountSourceId=e.target.value;if(accountMode==='transfer'){
+      const previous = new FormData($('#aosAccountFlowForm', dialog));
+      renderAccountFields(dialog);
+      const form = $('#aosAccountFlowForm', dialog);
+      for (const key of ['amount', 'date', 'title', 'targetAccountId']) {
+        const value = previous.get(key);
+        const input = form.elements.namedItem(key);
+        if (input && value && (key !== 'targetAccountId' || Array.from(input.options).some(option => option.value === value))) input.value = value;
+      }
+    }else{const fresh=loadState();if(!fresh)return;recalcBalances(fresh);const selected=fresh.accounts.find(a=>a.id===accountSourceId);if(selected)$('#aosSourceBalance',fields).textContent=money(selected.balance);}});
   }
   function setAccountMode(dialog,mode){accountMode=mode;$$('[data-aos-mode]',dialog).forEach(b=>b.classList.toggle('active',b.dataset.aosMode===mode));$('#aosAccountFlowError',dialog).textContent='';renderAccountFields(dialog);}
-  function openAccountFlow(sourceId='',mode='transfer'){
-    const state=loadState();if(!state?.accounts?.length){alert('Сначала добавь хотя бы один счёт.');return;}if(mode==='transfer'&&state.accounts.length<2){alert('Для перевода нужно минимум два счёта.');return;}accountSourceId=sourceId||state.accounts.find(a=>a.isDefault)?.id||state.accounts[0].id;const dialog=ensureAccountDialog();$$('[data-aos-mode]',dialog).forEach(b=>b.onclick=()=>setAccountMode(dialog,b.dataset.aosMode));setAccountMode(dialog,mode);if(!dialog.open)dialog.showModal();requestAnimationFrame(()=>dialog.querySelector('input[name="amount"]')?.focus());
+  function openAccountFlow(sourceId='',mode='transfer',draft=null){
+    const state=loadState();if(!state?.accounts?.length){alert('Сначала добавь хотя бы один счёт.');return;}if(mode==='transfer'&&state.accounts.length<2){alert('Для перевода нужно минимум два счёта.');return;}accountSourceId=sourceId||state.accounts.find(a=>a.isDefault)?.id||state.accounts[0].id;const dialog=ensureAccountDialog();$$('[data-aos-mode]',dialog).forEach(button => {
+      button.onclick = () => {
+        const nextMode = button.dataset.aosMode;
+        if (!draft) { setAccountMode(dialog, nextMode); return; }
+        if (nextMode === accountMode) return;
+        const values = Object.fromEntries(new FormData($('#aosAccountFlowForm', dialog)));
+        dialog.close();
+        window.dispatchEvent(new CustomEvent('aos:operation-mode', { detail: { mode: nextMode, draft: { ...values, accountId: values.sourceAccountId } } }));
+      };
+    });
+    dialog.classList.toggle('ios-operation-modal', Boolean(draft));
+    setAccountMode(dialog,mode);
+    if (draft) {
+      $('#aosAccountFlowTitle', dialog).textContent = 'Новая операция';
+      $('.aos-account-submit', dialog).textContent = 'Добавить операцию';
+      for (const key of ['amount', 'date', 'title']) {
+        const input = $('#aosAccountFlowForm', dialog).elements.namedItem(key);
+        if (input && draft[key]) input.value = draft[key];
+      }
+    }if(!dialog.open)dialog.showModal();requestAnimationFrame(()=>dialog.querySelector('input[name="amount"]')?.focus());
   }
   function saveAccountOperation(form,dialog){
     const state=loadState(),error=$('#aosAccountFlowError',dialog);if(!state){error.textContent='Не удалось прочитать данные.';return false;}recalcBalances(state);const data=Object.fromEntries(new FormData(form)),amount=Number(data.amount||0),source=state.accounts.find(a=>a.id===data.sourceAccountId);if(!source||!Number.isFinite(amount)||amount<=0){error.textContent='Укажи корректный счёт и сумму.';return false;}

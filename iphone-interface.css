@@ -1,0 +1,213 @@
+/* Alexander OS. Shared surfaces and controls for the iPhone interface. */
+:root {
+  --ios-lime: #b7fb55;
+  --ios-lime-bright: #d2ff8d;
+  --ios-red: #ff898e;
+  --ios-blue: #b2d6ff;
+  --ios-muted: #aebdb1;
+  --ios-ink: #f3f8f1;
+  --ios-canvas: #060a08;
+  --ios-surface: linear-gradient(145deg, #18251b 0%, #101813 49%, #0d1510 100%);
+  --ios-highlight: radial-gradient(ellipse at 0 0, #293d20 0%, transparent 65%), linear-gradient(155deg, #18231b, #0c140e);
+  --ios-border: #2a392d;
+  --ios-control: #17211a;
+  --ios-inset: #0b120e;
+  --ios-lime-ink: #101907;
+  --ios-positive: #b7fb55;
+}
+:root[data-theme="light"] {
+  --ios-red: #a9233c;
+  --ios-blue: #27517c;
+  --ios-muted: #4d5e50;
+  --ios-ink: #142218;
+  --ios-canvas: #f4f7f1;
+  --ios-surface: linear-gradient(145deg, #fbfff7 0%, #edf3e9 100%);
+  --ios-highlight: linear-gradient(145deg, #eef8e1, #e3eee0);
+  --ios-border: #c9d8c9;
+  --ios-control: #e6efe2;
+  --ios-inset: #dce9da;
+  --ios-positive: #356e15;
+}
+.app-shell {
+  background: radial-gradient(ellipse 90% 380px at 45% 0%, #10221766, transparent 100%), var(--ios-canvas) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+:root[data-theme="light"] .app-shell { background: var(--ios-canvas) !important; }
+.topbar {
+  padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)) !important;
+  background: color-mix(in srgb, var(--ios-canvas) 89%, transparent) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(130%) !important;
+  backdrop-filter: blur(18px) saturate(130%) !important;
+  border-color: color-mix(in srgb, var(--ios-border) 75%, transparent) !important;
+}
+.topbar .brand-mark {
+  border-radius: 13px !important;
+  background: linear-gradient(145deg, #2b4629, #101d12 72%) !important;
+  box-shadow: inset 0 0 0 1px #a9ff6433 !important;
+}
+.topbar .top-add, .ios-cta, .ios-segments button[aria-pressed="true"], .ios-week button[aria-pressed="true"] {
+  background: linear-gradient(135deg, var(--ios-lime-bright), var(--ios-lime) 58%, #9bea3b) !important;
+  color: var(--ios-lime-ink) !important;
+  box-shadow: inset 0 1px #efffd477, 0 3px 12px #9ef83c25 !important;
+}
+.topbar .aos-sheet-trigger { background: var(--ios-surface) !important; position: relative; }
+#aosSheetTrigger[data-sync-connected="true"]::after {
+  content: ""; position: absolute; right: 6px; top: 6px; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--ios-lime); box-shadow: 0 0 7px #9df14b;
+}
+.topbar .brand-line { color: var(--ios-ink) !important; }
+body[data-screen="assistant"] .topbar h1 { font-size: 20px !important; }
+body[data-screen="assistant"] .brand-line, body[data-screen="assistant"] .topbar .eyebrow { display: none; }
+body[data-screen] .content {
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)) !important;
+}
+.bottom-nav {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 3px !important;
+  padding: 7px max(9px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(9px, env(safe-area-inset-left)) !important;
+  border-radius: 22px 22px 0 0 !important;
+  border-top-color: var(--ios-border) !important;
+  background: linear-gradient(160deg, #152019, #0b120e 72%) !important;
+}
+:root[data-theme="light"] .bottom-nav { background: var(--ios-surface) !important; }
+body[data-screen] .bottom-nav .nav-item.active {
+  background: linear-gradient(140deg, #8ff44229, #69b93b08) !important;
+  color: var(--ios-positive) !important;
+  box-shadow: inset 0 0 0 1px #a8f15b25;
+}
+.bottom-nav .nav-item small { font-size: 11px !important; }
+.bottom-nav .nav-item svg { fill: none !important; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.ios-icon { flex: 0 0 auto; display: block; }
+.ios-panel, .home-overview-card, .ios-shortcut, .home-quick-actions button {
+  color: var(--ios-ink);
+  background: var(--ios-surface);
+  border: 1px solid var(--ios-border);
+  box-shadow: inset 0 1px #e6ffe308, 0 7px 18px #0000001f;
+  min-width: 0;
+}
+.ios-panel { margin: 0 0 12px; border-radius: 19px; padding: 15px; }
+.ios-panel h2, .ios-panel h3, .ios-shortcut b { color: var(--ios-ink) !important; }
+.ios-panel h2 { margin: 0; font-size: 17px; line-height: 1.2; letter-spacing: -.024em; }
+.ios-panel p { margin: 9px 0 0; line-height: 1.42; font-size: 13px; }
+.ios-panel small, .ios-panel p, .ios-shortcut small { color: var(--ios-muted) !important; }
+.ios-panel-heading, .ios-split { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.ios-panel-heading h2, .ios-panel h2.ios-heading-icon, .ios-heading-icon { display: flex; gap: 8px; align-items: center; }
+.ios-panel h2 .ios-icon, .ios-heading-icon .ios-icon { width: 19px; height: 19px; color: var(--ios-positive); }
+.ios-panel-heading .link-btn { min-height: 44px; }
+.ios-highlight, .home-balances { position: relative; overflow: hidden; background: var(--ios-highlight); border-color: color-mix(in srgb, var(--ios-border) 62%, var(--ios-positive)); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-theme="light"]) .ios-highlight::after,
+  :root:not([data-theme="light"]) .home-balances::after {
+    position: absolute; content: ""; pointer-events: none; inset: 0;
+    background: linear-gradient(115deg, transparent 27%, #caff9820 48%, transparent 68%);
+    background-size: 235% 100%; background-repeat: no-repeat; opacity: 0;
+    animation: ios-sheen 1050ms ease-out 120ms both;
+  }
+  @keyframes ios-sheen {
+    0% { opacity: 0; background-position: 138% 0; }
+    16% { opacity: 1; }
+    100% { opacity: 0; background-position: -82% 0; }
+  }
+  .ios-shortcut, .home-quick-actions button, .ios-segments button { transition: background-color .18s ease, border-color .18s ease, transform .16s ease; }
+  .ios-shortcut:active, .home-quick-actions button:active { transform: scale(.982); }
+}
+.home-overview-card { border-radius: 19px; margin-bottom: 12px; }
+.home-overview-card .home-main-amount { font-weight: 750; font-size: clamp(28px, 9.8vw, 40px); letter-spacing: -.039em; margin-top: 6px; }
+.home-overview-card .home-positive, .ios-positive { color: var(--ios-positive) !important; }
+.home-overview-card .home-negative, .ios-negative { color: var(--ios-red) !important; }
+.home-overview-card .home-overview-icon { background: var(--ios-control); border: 1px solid var(--ios-border); }
+.home-quick-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-bottom: 12px; }
+.home-quick-actions button { min-height: 65px; padding-inline: 2px; font-size: clamp(11px, 3.05vw, 13px); }
+.home-quick-actions .ios-icon { color: var(--ios-positive); }
+#homeQuickExpense .ios-icon { color: var(--ios-red); }
+#homeQuickTransfer .ios-icon { color: var(--ios-blue); }
+#homeQuickTask .ios-icon { color: var(--ios-ink); }
+.home-today .home-overview-metrics > div + div { padding-left: 14px; border-left: 1px solid var(--ios-border); }
+.home-reserve-target progress, .ios-progress {
+  appearance: none; width: 100%; display: block; height: 8px; border: 0; border-radius: 9px;
+  overflow: hidden; background: var(--ios-inset); margin-block: 9px;
+}
+.home-reserve-target progress { height: 5px; margin-bottom: 0; }
+.home-reserve-target progress::-webkit-progress-bar, .ios-progress::-webkit-progress-bar { background: var(--ios-inset); border-radius: 9px; }
+.home-reserve-target progress::-webkit-progress-value, .ios-progress::-webkit-progress-value { border-radius: 9px; background: linear-gradient(90deg, #84d92e, #c6ff70); }
+.home-reserve-target progress::-moz-progress-bar, .ios-progress::-moz-progress-bar { border-radius: 9px; background: linear-gradient(90deg, #84d92e, #c6ff70); }
+.ios-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.ios-grid > * { margin: 0; }
+.ios-stat { display: flex; align-items: center; gap: 8px; padding: 11px; }
+.ios-stat > div { display: grid; min-width: 0; gap: 3px; }
+.ios-stat strong { overflow-wrap: anywhere; font-size: clamp(16px, 4.65vw, 21px); white-space: normal; }
+.ios-icon-tile { display: grid; flex: 0 0 37px; place-items: center; height: 37px; border-radius: 11px; color: var(--ios-positive); background: color-mix(in srgb, currentColor 12%, transparent); }
+.ios-segments { display: flex; padding: 3px; gap: 3px; margin: 0 0 12px; background: var(--ios-surface); border: 1px solid var(--ios-border); border-radius: 15px; }
+.ios-segments button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 3px; border: 0; border-radius: 11px; background: transparent; color: var(--ios-ink); font-size: clamp(11px, 3.25vw, 14px); font-weight: 650; }
+.ios-segments button:disabled { opacity: .45; }
+.ios-budget-value { margin-top: 8px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ios-budget-value strong { font-size: clamp(21px, 6vw, 29px); line-height: 1.15; letter-spacing: -.04em; color: var(--ios-ink) !important; }
+.ios-inline-picker select { min-height: 44px; font: inherit; font-size: 12px; color: var(--ios-ink); background: var(--ios-control); border: 1px solid var(--ios-border); border-radius: 10px; max-width: 130px; padding: 0 4px; }
+.ios-stacked { display: flex; height: 11px; overflow: hidden; gap: 1px; border-radius: 9px; margin: 10px 0 6px; }
+.ios-category-list, .ios-event-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.ios-category-list li, .ios-event-list li { display: flex; align-items: center; gap: 8px; padding-block: 8px; border-bottom: 1px solid var(--ios-border); font-size: 13px; }
+.ios-category-list li:last-child, .ios-event-list li:last-child { border-bottom: 0; }
+.ios-category-list li > i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 3px; }
+.ios-category-list li > span, .ios-event-list li > strong { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ios-category-list li > small { min-width: 41px; text-align: right; }
+.ios-event-list li > span { font-size: 11px; color: var(--ios-positive); }
+.ios-bars { display: flex; align-items: stretch; height: 83px; gap: 3px; margin: 9px 0 4px; border-bottom: 1px solid var(--ios-border); background: repeating-linear-gradient(to top, transparent 0 19px, #bdecbe19 19px 20px); }
+.ios-bars > span { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; }
+.ios-bars i { width: 100%; height: var(--bar); border-radius: 3px 3px 0 0; background: linear-gradient(0deg, #4a9630, #c4f95e); }
+.ios-notice { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 1.4; }
+.ios-notice > svg { color: var(--ios-positive); }
+.ios-module-links { display: grid; gap: 6px; margin-bottom: 12px; }
+.ios-shortcut { display: flex; text-align: left; align-items: center; gap: 9px; text-decoration: none; width: 100%; min-height: 48px; padding: 9px 12px; border-radius: 13px; font: inherit; font-size: 14px; }
+.ios-shortcut > span { display: grid; flex: 1 1 auto; min-width: 0; gap: 3px; }
+.ios-shortcut > span > * { overflow-wrap: anywhere; }
+.ios-shortcut small { font-size: 11px; line-height: 1.25; }
+.ios-shortcut > svg { width: 20px; height: 20px; color: var(--ios-positive); }
+.ios-shortcut > svg:last-child:not(:first-child) { width: 16px; height: 16px; }
+.ios-shortcut.ios-highlight { margin-bottom: 12px; }
+.ios-inset { background: var(--ios-control); box-shadow: none; margin-top: 6px; }
+.ios-legacy { margin-bottom: 12px; }
+.ios-legacy > summary { min-height: 44px; display: list-item; padding: 12px; color: var(--ios-muted); cursor: pointer; }
+.ios-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 8px 0; }
+.ios-week button { min-height: 48px; display: grid; place-content: center; border: 1px solid var(--ios-border); border-radius: 9px; color: var(--ios-ink); background: var(--ios-control); }
+.ios-week button[aria-pressed="true"] > * { color: var(--ios-lime-ink) !important; }
+.ios-icon-button { display: grid; place-items: center; min-height: 44px; min-width: 44px; border: 1px solid var(--ios-border); border-radius: 12px; background: var(--ios-control); color: var(--ios-ink); }
+.ios-ai-label { display: flex; gap: 8px; align-items: center; margin: 0 0 12px 2px; color: var(--ios-muted); font-size: 14px; }
+.ios-ai-label .ios-icon { color: var(--ios-positive); }
+.ios-warning { background: linear-gradient(135deg, #b1922a25, transparent 75%), var(--ios-surface); border-color: color-mix(in srgb, #ba982f 50%, var(--ios-border)); }
+.ios-warning h2 .ios-icon { color: #e7c467; }
+.ios-cta > svg { color: inherit; }
+.ios-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ios-operation-modal, .ios-operation-modal .modal-card, .ios-operation-modal .aos-account-sheet { background: var(--ios-surface) !important; }
+.ios-operation-modal { border: 1px solid var(--ios-border) !important; border-radius: 23px !important; max-height: calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+.ios-operation-modal .ios-operation-amount, .ios-operation-modal #aosAccountFlowFields .aos-field-grid { grid-template-columns: minmax(0, 1fr); }
+.ios-operation-modal .ios-operation-amount [hidden] { display: none !important; }
+.ios-operation-modal input[name="amount"] { font-size: clamp(26px, 9vw, 40px) !important; line-height: 1.1; font-weight: 730; min-height: 64px; font-variant-numeric: tabular-nums; }
+.ios-operation-modal .btn.primary, .ios-operation-modal .aos-account-submit, .ios-operation-modal .aos-operation-tabs button.active {
+  background: linear-gradient(135deg, var(--ios-lime-bright), var(--ios-lime) 58%, #9bea3b) !important;
+  color: var(--ios-lime-ink) !important;
+}
+.ios-operation-modal button, .ios-cta { min-height: 44px; }
+.ios-shortcut:focus-visible, .ios-segments button:focus-visible, .ios-bars > span:focus-visible, .ios-week button:focus-visible { outline: 2px solid var(--ios-positive); outline-offset: 2px; }
+#habitDynamics { scroll-margin-top: 110px; }
+
+@media (max-width: 360px) {
+  .ios-panel { padding: 11px; }
+  .ios-stat { gap: 5px; }
+  .ios-icon-tile { flex-basis: 30px; height: 30px; }
+  .ios-inline-picker select { max-width: 110px; }
+  .ios-bars { gap: 2px; }
+}
+.ios-plan-week .ios-week { margin-bottom: 0; }
+.ios-priorities .section-head { gap: 5px; }
+.ios-priorities .section-head .badge { margin-left: auto; }
+.ios-priorities .section-head .link-btn { min-height: 44px; padding-inline: 5px; white-space: nowrap; }
+.ios-form-label { display: flex !important; gap: 7px; align-items: center; font-size: 13px !important; }
+.ios-form-label .ios-icon { color: var(--ios-positive); width: 18px; height: 18px; }
+.ios-operation-modal .field input, .ios-operation-modal .field select { min-height: 44px; }
+.ios-operation-modal .ios-legacy { margin-bottom: 0; }
+body[data-screen] .topbar .brand-mark { display: grid !important; place-items: center; }
+body[data-screen]:not([data-screen="dashboard"]) .topbar .brand-mark { width: 34px !important; height: 34px !important; flex-basis: 34px !important; }
+body[data-screen]:not([data-screen="dashboard"]) .topbar h1 { font-size: clamp(20px, 6vw, 27px) !important; }
+#appSplash .splash-logo { display: grid !important; place-items: center; width: 68px !important; height: 68px !important; background: var(--ios-highlight) !important; }
+#appSplash .splash-logo img { display: block; width: 38px; height: 38px; }
+.settings-avatar img { display: block; }

@@ -205,7 +205,7 @@
       workoutLogs: [],
       workoutFavorites: [],
       lifeMap: [],
-      lifeMapOrder: ['travel', 'wish', 'goal', 'done'],
+      lifeMapOrder: ['travel', 'wish', 'dream', 'goal', 'done'],
       snapshots: []
     };
   }
@@ -315,13 +315,13 @@
     result.goals = result.goals.map(goal => ({ unit: '', monthlyPlan: 0, nextAction: '', autoSource: 'none', createdAt: new Date(new Date().getFullYear(), 0, 1).toISOString(), ...goal, current: Number(goal.current || 0), target: Number(goal.target || 1) }));
     result.habits = result.habits.map((habit, index) => ({ logs: {}, targetPerWeek: 7, schedule: [1, 2, 3, 4, 5, 6, 0], order: index, pinned: false, color: 'green', ...habit, order: Number.isFinite(Number(habit.order)) ? Number(habit.order) : index }));
     result.habits.sort((a, b) => Number(b.pinned) - Number(a.pinned) || Number(a.order || 0) - Number(b.order || 0));
-    const allowedLifeTypes = new Set(['travel', 'wish', 'goal', 'done']);
+    const allowedLifeTypes = new Set(['travel', 'wish', 'dream', 'goal', 'done']);
     result.lifeMap = result.lifeMap.map((item, index) => ({
       id: item.id || uid(), type: allowedLifeTypes.has(item.type) ? item.type : 'wish', title: item.title || '', category: item.category || '', priority: item.priority || 'medium',
       budget: Number(item.budget || 0), status: item.status || 'idea', why: item.why || '', nextStep: item.nextStep || '', deadline: item.deadline || '', order: Number.isFinite(Number(item.order)) ? Number(item.order) : index, createdAt: item.createdAt || new Date().toISOString(), completedAt: item.completedAt || ''
     })).filter(item => item.title.trim()).sort((a, b) => Number(a.order || 0) - Number(b.order || 0));
     result.lifeMapOrder = [...new Set(result.lifeMapOrder.filter(type => allowedLifeTypes.has(type)))];
-    ['travel', 'wish', 'goal', 'done'].forEach(type => { if (!result.lifeMapOrder.includes(type)) result.lifeMapOrder.push(type); });
+    ['travel', 'wish', 'dream', 'goal', 'done'].forEach(type => { if (!result.lifeMapOrder.includes(type)) result.lifeMapOrder.push(type); });
     result.history = result.history.slice(0, 12).map(entry => ({ id: entry.id || uid(), label: entry.label || 'Изменение данных', createdAt: entry.createdAt || new Date().toISOString(), snapshot: entry.snapshot || {} }));
     result.trash = result.trash.map(entry => ({ id: entry.id || uid(), collection: entry.collection || '', label: entry.label || 'Удалённая запись', deletedAt: entry.deletedAt || new Date().toISOString(), item: entry.item || {}, related: Array.isArray(entry.related) ? entry.related : [] }));
     result.recurringRules = result.recurringRules.map(rule => ({ id: rule.id || uid(), title: rule.title || 'Регулярная операция', type: rule.type === 'income' ? 'income' : 'expense', amount: Number(rule.amount || 0), category: rule.category || (rule.type === 'income' ? 'salary' : 'subscriptions'), accountId: rule.accountId || '', day: Math.max(1, Math.min(31, Number(rule.day || 1))), enabled: rule.enabled !== false, createdAt: rule.createdAt || new Date().toISOString() }));
@@ -854,7 +854,8 @@
     const expected = sum(openObligations('expected').map(item => item.amount));
     const upcomingPayments = sum(openObligations().filter(item => item.type !== 'expected' && item.dueDate && dateInRange(item.dueDate, now, addDays(now, 30))).map(item => item.amount));
     const capital = assets - debt;
-    const freeBalance = liquid - upcomingPayments;
+    const liquidReserve = sum(getCushionAccounts().filter(account => account.type !== 'investment').map(account => account.balance));
+    const freeBalance = liquid - liquidReserve - upcomingPayments;
     const weekExpense = sumTransactions('expense', weekStart, currentEnd);
     const previousWeekExpense = sumTransactions('expense', previousWeekStart, previousWeekEnd);
     const monthExpense = sumTransactions('expense', monthStart, currentEnd);
@@ -1225,13 +1226,18 @@
     applyTheme();
     $('#todayLabel').textContent = fullDate();
     document.body.dataset.screen = currentScreen;
-    const titles = { dashboard: 'Главная', tasks: 'План', finance: 'Финансы', life: 'Life Map', projects: 'Проекты', growth: 'Цели' };
+    const titles = { dashboard: 'Главная', tasks: 'План', finance: 'Финансы', life: 'Life Map', projects: 'Проекты', growth: 'Цели', assistant: 'Alexander AI' };
     $('#screenTitle').textContent = titles[currentScreen] || 'Главная';
     // Защита от старой закэшированной разметки V12, где Life был добавлен в меню дважды.
     $$('.bottom-nav .nav-item[data-screen="life"]').forEach(button => button.remove());
-    const activeNavScreen = ['life', 'projects'].includes(currentScreen) ? 'tasks' : currentScreen;
-    $$('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.screen === activeNavScreen));
-    const renderer = { dashboard: renderDashboard, tasks: renderTasks, finance: renderFinance, life: renderLifeMap, projects: renderProjects, growth: renderGrowth }[currentScreen] || renderDashboard;
+    const activeNavScreen = currentScreen === 'life' ? lifeReturnScreen : currentScreen === 'projects' ? 'tasks' : currentScreen;
+    $$('.nav-item').forEach(button => {
+      const active = button.dataset.screen === activeNavScreen;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+    const renderer = { dashboard: renderDashboard, tasks: renderTasks, finance: renderFinance, life: renderLifeMap, projects: renderProjects, growth: renderGrowth, assistant: renderAssistantOverview }[currentScreen] || renderDashboard;
     setFloatingAddVisible(false);
     renderer();
     requestAnimationFrame(() => { recalculateFloatingAddThresholds(); updateFloatingAddVisibility(); });
@@ -1374,6 +1380,33 @@
     return DASHBOARD_METRIC_OPTIONS.map(([value, label]) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`).join('');
   }
 
+  const interfaceIcons = {
+    plus: 'M12 5v14M5 12h14',
+    minus: 'M5 12h14',
+    transfer: 'M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4',
+    check: 'M20 11v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9M8 11l4 4L21 6',
+    wallet: 'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a3 3 0 0 1-3-3V7m18 7h-5a1 1 0 0 0 0 3h5',
+    shield: 'M12 22s7-3.5 7-9V6l-7-3-7 3v7c0 5.5 7 9 7 9Zm-3-10 2 2 4-4',
+    layers: 'm12 3 9 5-9 5-9-5 9-5Zm9 9-9 5-9-5m18 4-9 5-9-5',
+    chart: 'M5 20v-6m7 6V4m7 16V9',
+    calendar: 'M7 3v4m10-4v4M4 10h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
+    target: 'M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 8-8m-1 0h2v2',
+    spark: 'M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10-6 0-10-4-10-10Z',
+    arrow: 'm9 18 6-6-6-6',
+    back: 'm15 18-6-6 6-6',
+    note: 'M14 3H6v18h12V7l-4-4Zm0 0v5h4M9 12h6m-6 4h6',
+    health: 'M20 5a5 5 0 0 0-8 2 5 5 0 0 0-8-2c-4 4-1 9 8 15 9-6 12-11 8-15ZM5 12h4l2-3 2 6 2-3h4',
+    bag: 'M5 8h14l1 12H4L5 8Zm4 2V6a3 3 0 1 1 6 0v4',
+    external: 'M13 4h7v7m0-7-9 9m7 0v7H4V6h7',
+    history: 'M3 12a9 9 0 1 1 2.8 6.5M3 5v7h7m2-5v5l3 2',
+    card: 'M3 6h18v12H3zM3 10h18M6 15h4',
+    warning: 'M12 3 2 21h20L12 3Zm0 6v5m0 3h.01',
+    trend: 'm3 17 6-6 4 4 7-8m-6 0h6v6',
+    gift: 'M3 8h18v4H3zm2 4v8h14v-8M12 8v12m0-12H8a2.5 2.5 0 1 1 2.1-3.9L12 8Zm0 0h4a2.5 2.5 0 1 0-2.1-3.9L12 8Z'
+  };
+  const uiIcon = name => `<svg class="ios-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${interfaceIcons[name]}"/></svg>`;
+  const headingIcon = (icon, label) => `${uiIcon(icon)}<span>${label}</span>`;
+
   const dashboardMoney = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
   const dashboardSignedMoney = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
   let dashboardBalancesHidden = false;
@@ -1393,12 +1426,12 @@
     return `
       <section class="home-overview-card home-balances" aria-label="Балансы">
         <div class="home-overview-row">
-          <div><small>Основной баланс</small><strong class="home-main-amount">${balanceText(getDefaultAccount().balance)}</strong></div>
+          <div><small class="ios-heading-icon">${headingIcon('wallet', 'Основной баланс')}</small><strong class="home-main-amount">${balanceText(getDefaultAccount().balance)}</strong></div>
           <button type="button" id="homeBalanceVisibility" class="home-overview-icon" aria-label="${visibilityLabel}" aria-pressed="${dashboardBalancesHidden}"><img src="assets/home/imgIconEye.svg" width="22" height="22" alt=""></button>
         </div>
         <div class="home-overview-metrics home-overview-divider">
-          <div><small>Всего на счетах</small><strong>${balanceText(analytics.assets)}</strong></div>
-          <div><small>Подушка</small><strong class="home-positive">${balanceText(analytics.cushion)}</strong></div>
+          <div><small class="ios-heading-icon">${headingIcon('layers', 'Всего на счетах')}</small><strong>${balanceText(analytics.assets)}</strong></div>
+          <div><small class="ios-heading-icon">${headingIcon('shield', 'Подушка')}</small><strong class="home-positive">${balanceText(analytics.cushion)}</strong></div>
         </div>
         ${breakdown && !dashboardBalancesHidden ? `<p class="home-reserve-accounts">${breakdown}</p>` : ''}
         ${target > 0 && !dashboardBalancesHidden ? `<div class="home-reserve-target">
@@ -1407,15 +1440,16 @@
         </div>` : ''}
       </section>
       <div class="home-quick-actions" role="group" aria-label="Быстрые операции">
-        <button type="button" id="homeQuickIncome"><span aria-hidden="true">+</span>Доход</button>
-        <button type="button" id="homeQuickExpense"><span aria-hidden="true">−</span>Расход</button>
-        <button type="button" id="homeQuickTransfer"><span aria-hidden="true">⇄</span>Перевод</button>
+        <button type="button" id="homeQuickIncome">${uiIcon('plus')}Доход</button>
+        <button type="button" id="homeQuickExpense">${uiIcon('minus')}Расход</button>
+        <button type="button" id="homeQuickTransfer">${uiIcon('transfer')}Перевод</button>
+        <button type="button" id="homeQuickTask">${uiIcon('check')}Задача</button>
       </div>
       <section class="home-overview-card home-today" aria-labelledby="homeTodayTitle">
-        <h2 id="homeTodayTitle">Сегодня</h2>
+        <h2 id="homeTodayTitle" class="ios-heading-icon">${headingIcon('chart', 'Сегодня')}</h2>
         <div class="home-overview-metrics">
-          <div><small>Доходы</small><strong>${signedMoney(todayIncome)}</strong></div>
-          <div><small>Расходы</small><strong>${signedMoney(-analytics.todayExpense)}</strong></div>
+          <div><small>Доходы</small><strong class="home-positive">${signedMoney(todayIncome)}</strong></div>
+          <div><small>Расходы</small><strong class="home-negative">${signedMoney(-analytics.todayExpense)}</strong></div>
         </div>
         <div class="home-overview-row home-overview-divider"><small>Разница за день</small>
           <strong class="${todayIncome >= analytics.todayExpense ? 'home-positive' : 'home-negative'}">${signedMoney(todayIncome - analytics.todayExpense)}</strong>
@@ -1444,6 +1478,10 @@
         <div class="home-overview-row"><h2 id="homeUpcomingTitle">Ближайшие действия</h2><button class="link-btn home-plan-link" type="button" data-go="tasks">План <span aria-hidden="true">›</span></button></div>
         ${mainTasks.length ? `<div class="list compact-list">${mainTasks.map(taskItem).join('')}</div>` : '<p class="home-empty">Нет ближайших задач</p>'}
       </section>
+
+      <button class="ios-shortcut ios-highlight" type="button" data-go="assistant">
+        ${uiIcon('spark')}<span><b>Alexander AI</b><small>Сводка, источники данных и GPT</small></span>${uiIcon('arrow')}
+      </button>
 
       <details id="homeAdditional" class="home-additional" ${dashboardDetailsOpen ? 'open' : ''}>
         <summary>Дополнительно</summary>
@@ -1480,9 +1518,10 @@
       renderDashboard();
       $('#homeBalanceVisibility').focus();
     });
-    $('#homeQuickIncome').addEventListener('click', () => openTransactionModal(null, 'income'));
-    $('#homeQuickExpense').addEventListener('click', () => openQuickExpenseModal(getDefaultAccount().id));
-    $('#homeQuickTransfer').addEventListener('click', () => window.AlexanderOSV155.openAccountFlow(getDefaultAccount().id, 'transfer'));
+    $('#homeQuickIncome').addEventListener('click', () => openHomeOperation('income'));
+    $('#homeQuickExpense').addEventListener('click', () => openHomeOperation('expense'));
+    $('#homeQuickTask').addEventListener('click', () => openTaskModal());
+    $('#homeQuickTransfer').addEventListener('click', () => openHomeOperation('transfer'));
     bindCommon();
     bindFinanceActions();
     bindStrategicModules();
@@ -1662,10 +1701,66 @@
     $$('.postpone-task').forEach(button => button.addEventListener('click', () => openPostponeTaskModal(state.tasks.find(item => item.id === button.dataset.id))));
   }
 
+  let planCalendarDate = todayISO();
+  let planDetailsOpen = false;
+  let goalView = 'goals';
+
+  function openPlanCalendar() {
+    const markup = () => {
+      const days = Array.from({ length: 7 }, (_, index) => addDays(startOfWeek(parseISO(planCalendarDate)), index));
+      const items = state.tasks.filter(task => task.due === planCalendarDate).sort((a, b) => (a.dueTime || '99:99').localeCompare(b.dueTime || '99:99'));
+      return `<div class="ios-panel-heading"><button class="ios-icon-button" type="button" data-calendar-step="-7" aria-label="Предыдущая неделя">${uiIcon('back')}</button><strong>${dateText(localISO(days[0]))} – ${dateText(localISO(days.at(-1)))}</strong><button class="ios-icon-button" type="button" data-calendar-step="7" aria-label="Следующая неделя">${uiIcon('arrow')}</button></div>
+        <div class="ios-week">${days.map(day => {
+          const key = localISO(day);
+          return `<button type="button" data-plan-date="${key}" aria-pressed="${key === planCalendarDate}"><small>${new Intl.DateTimeFormat('ru-RU', {weekday:'short'}).format(day)}</small><strong>${day.getDate()}</strong></button>`;
+        }).join('')}</div>
+        <ul class="ios-event-list">${items.length ? items.map(task => `<li><span>${escapeHtml(task.dueTime || '')}</span><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(taskStatusText(task.status))}</small></li>`).join('') : '<li>В этот день записей нет.</li>'}</ul>`;
+    };
+    const refresh = () => {
+      modalBody.innerHTML = markup();
+      $$('[data-plan-date]', modalBody).forEach(button => button.addEventListener('click', () => { planCalendarDate = button.dataset.planDate; refresh(); $('[aria-pressed="true"]', modalBody)?.focus(); }));
+      $$('[data-calendar-step]', modalBody).forEach(button => button.addEventListener('click', () => { planCalendarDate = localISO(addDays(parseISO(planCalendarDate), Number(button.dataset.calendarStep))); refresh(); }));
+    };
+    openModal('Календарь плана', '', null, { hideActions: true });
+    refresh();
+  }
+
+  function planOverviewMarkup() {
+    const today = todayISO();
+    const upcoming = state.tasks.filter(task => task.status !== 'done' && task.due && task.due > today)
+      .sort((a, b) => a.due.localeCompare(b.due) || (a.dueTime || '99:99').localeCompare(b.dueTime || '99:99')).slice(0, 3);
+    const todayHabits = state.habits.filter(habit => (habit.schedule || []).includes(new Date().getDay()));
+    const completed = todayHabits.filter(habit => habit.logs?.[today]).length;
+    const modules = [
+      ['projects', 'layers', 'Проекты', state.projects.filter(project => ['active', 'growth'].includes(project.status)).length + ' активных'],
+      ['habits', 'check', 'Привычки', completed + ' из ' + todayHabits.length + ' сегодня'],
+      ['health', 'health', 'Здоровье', 'Тренировки'],
+      ['nutrition', 'chart', 'Питание', 'План и параметры'],
+      ['growth', 'target', 'Развитие', 'Цели и динамика'],
+      ['notes', 'note', 'Заметки', state.notes.length + ' записей']
+    ];
+    return `<section class="ios-panel">
+      <div class="ios-panel-heading"><h2>${headingIcon('calendar', 'Ближайшие события')}</h2><button class="link-btn" id="iosPlanCalendar" type="button">Календарь</button></div>
+      <ul class="ios-event-list">${upcoming.length ? upcoming.map(task => `<li><span>${dateText(task.due)}</span><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(task.dueTime || '')}</small></li>`).join('') : '<li>Ближайших событий нет.</li>'}</ul>
+    </section>
+    <div class="ios-grid">${modules.map(([id, icon, label, detail]) => `<button class="ios-shortcut" type="button" data-plan-module="${id}">${uiIcon(icon)}<span><b>${label}</b><small>${detail}</small></span></button>`).join('')}</div>`;
+  }
+
+  function planWeekStrip() {
+    const today = todayISO();
+    const start = startOfWeek(new Date());
+    return `<section class="ios-panel ios-plan-week"><div class="ios-panel-heading"><h2 class="ios-heading-icon">${headingIcon('calendar', 'Сегодня')}</h2><small>${dateText(today)}</small></div>
+      <div class="ios-week">${Array.from({ length: 7 }, (_, index) => {
+        const day = addDays(start, index);
+        const key = localISO(day);
+        return `<button type="button" data-ios-plan-day="${key}" aria-pressed="${key === today}" aria-label="${longDateText(key)}"><small>${new Intl.DateTimeFormat('ru-RU', {weekday:'short'}).format(day)}</small><strong>${day.getDate()}</strong></button>`;
+      }).join('')}</div></section>`;
+  }
+
   function renderTasks() {
     const today = todayISO();
     const tomorrow = localISO(addDays(new Date(), 1));
-    const normalizedSearch = taskSearch.trim().toLowerCase();
+    const normalizedSearch = taskFilter === 'plan' ? taskSearch.trim().toLowerCase() : '';
     const baseTasks = state.tasks.filter(task => !normalizedSearch || `${task.title} ${task.project} ${task.notes}`.toLowerCase().includes(normalizedSearch));
     const priorityOrder = { high: 0, medium: 1, low: 2 };
     const sorted = baseTasks.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.due || '9999').localeCompare(b.due || '9999') || (priorityOrder[a.priority] ?? 1) - (priorityOrder[b.priority] ?? 1));
@@ -1675,7 +1770,7 @@
     const completed = sorted.filter(task => task.status === 'done').slice(0, 8);
 
     const tabBar = `<section class="tabs task-view-tabs">
-      ${[['today','Сегодня'],['plan','План'],['notes','Заметки']].map(([key,label]) => `<button class="tab ${taskFilter === key ? 'active' : ''}" type="button" data-task-filter="${key}">${label}</button>`).join('')}
+      ${[['today','Обзор'],['plan','Задачи'],['notes','Заметки']].map(([key,label]) => `<button class="tab ${taskFilter === key ? 'active' : ''}" type="button" data-task-filter="${key}">${label}</button>`).join('')}
       <button class="tab" type="button" data-go="projects">Проекты</button>
     </section>`;
 
@@ -1690,14 +1785,14 @@
 
     app.innerHTML = `
       ${tabBar}
-      ${taskWeeklySummaryMarkup()}
-      ${taskFilter === 'today' ? taskDayFocusMarkup(today) : ''}
-      <section class="task-search-row"><input class="search-input" id="taskSearch" type="search" value="${escapeHtml(taskSearch)}" placeholder="Найти задачу"></section>
+      ${taskFilter === 'today' ? planWeekStrip() : ''}
+      ${taskFilter === 'plan' ? `<section class="task-search-row"><input class="search-input" id="taskSearch" type="search" value="${escapeHtml(taskSearch)}" placeholder="Найти задачу"></section>` : ''}
       ${taskFilter === 'today' ? `
-        <section class="section compact-section">
-          <div class="section-head"><h2>Сегодня, ${dateText(today)}</h2><span class="badge">${todayTasks.length}</span></div>
+        <section class="ios-panel ios-priorities">
+          <div class="section-head"><h2>Сегодня · Приоритеты</h2><span class="badge">${todayTasks.length}</span><button type="button" class="link-btn" id="iosPlanAdd">+ Добавить</button></div>
           <div class="list compact-list">${todayTasks.length ? todayTasks.map(taskItem).join('') : empty('На сегодня задач нет.')}</div>
         </section>
+        ${planOverviewMarkup()}
         <section class="section compact-section">
           <div class="section-head"><h2>Завтра, ${dateText(tomorrow)}</h2><span class="badge">${tomorrowTasks.length}</span></div>
           <div class="list compact-list">${tomorrowTasks.length ? tomorrowTasks.map(taskItem).join('') : empty('На завтра задач нет.')}</div>
@@ -1710,6 +1805,7 @@
           <div class="section-head"><h2>Выполнено</h2><span class="badge">${completed.length}</span></div>
           <div class="list compact-list">${completed.length ? completed.map(taskItem).join('') : empty('Выполненных задач пока нет.')}</div>
         </section>`}
+      <details class="ios-legacy" id="iosWeeklyPlan" ${planDetailsOpen ? 'open' : ''}><summary>Фокус дня и цели недели</summary>${taskWeeklySummaryMarkup()}${taskFilter === 'today' ? taskDayFocusMarkup(today) : ''}</details>
       <section class="task-ideas-link card" data-task-filter-jump="notes">
         <div><small>Идеи и заметки</small><strong>${state.notes.length} записей в ${state.noteFolders.length} папках</strong></div><span>›</span>
       </section>
@@ -1717,6 +1813,22 @@
 
     bindCommon();
     bindTaskWeeklyActions();
+    $('#iosWeeklyPlan')?.addEventListener('toggle', event => { planDetailsOpen = event.currentTarget.open; });
+    $('#iosPlanCalendar')?.addEventListener('click', openPlanCalendar);
+    $$('[data-ios-plan-day]').forEach(button => button.addEventListener('click', () => { planCalendarDate = button.dataset.iosPlanDay; openPlanCalendar(); }));
+    $('#iosPlanAdd')?.addEventListener('click', () => openTaskModal());
+    $$('[data-plan-module]').forEach(button => button.addEventListener('click', () => {
+      const module = button.dataset.planModule;
+      if (module === 'notes') { taskFilter = 'notes'; renderTasks(); return; }
+      if (module === 'projects') { switchScreen('projects'); return; }
+      if (module === 'health') { openWorkoutJournal(); return; }
+      if (module === 'nutrition') { openModal('Питание', workoutNutritionMarkup(state.workoutProfile), null, { hideActions: true }); return; }
+      if (module === 'growth') { goalView = 'goals'; switchScreen('growth'); return; }
+      goalView = 'goals';
+      switchScreen('growth');
+      const habits = document.getElementById('habitDynamics');
+      if (habits) { habits.closest('details').open = true; habits.scrollIntoView({ block: 'start' }); }
+    }));
     $$('[data-task-filter]').forEach(button => button.addEventListener('click', () => { taskFilter = button.dataset.taskFilter; renderTasks(); }));
     $('[data-task-filter-jump]')?.addEventListener('click', () => { taskFilter = 'notes'; renderTasks(); });
     bindLifeMapLauncher();
@@ -1787,6 +1899,64 @@
     return { salary, clients, ownProjects, projectsTotal: clients + ownProjects, other };
   }
 
+  let financeOverviewPeriod = 'month';
+
+  function financePeriodOverview(analytics) {
+    const now = new Date();
+    const { start, end } = monthRange(analytics.selectedMonth);
+    const year = Number(analytics.selectedMonth.slice(0, 4));
+    const periods = {
+      day: [startOfDay(now), endOfToday(now)],
+      week: [startOfWeek(now), endOfToday(now)],
+      month: [start, analytics.isCurrentMonth ? endOfToday(now) : end],
+      year: [new Date(year, 0, 1), year === now.getFullYear() ? endOfToday(now) : new Date(year, 11, 31, 23, 59, 59, 999)]
+    };
+    const [from, to] = periods[financeOverviewPeriod];
+    const expenses = transactionsInRange('expense', from, to);
+    const income = sumTransactions('income', from, to);
+    const expense = sum(expenses.map(tx => tx.amount));
+    const categories = new Map();
+    const byDate = new Map();
+    const groupByMonth = financeOverviewPeriod === 'year';
+    for (const tx of expenses) {
+      const amount = Number(tx.amount) || 0;
+      const key = groupByMonth ? tx.date.slice(0, 7) : tx.date;
+      categories.set(tx.category, (categories.get(tx.category) || 0) + amount);
+      byDate.set(key, (byDate.get(key) || 0) + amount);
+    }
+    const ranked = [...categories].sort((a, b) => b[1] - a[1]);
+    const rows = ranked.slice(0, 5).map(([key, amount]) => [categoryLabel(key), amount]);
+    if (ranked.length > 5) rows.push(['Остальное', sum(ranked.slice(5).map(([, amount]) => amount))]);
+    const colors = ['#b5f654', '#82aeed', '#e4cb78', '#c798e6', '#70c8b2', '#8a978d'];
+    const bins = [];
+    for (let date = from; date <= to; date = groupByMonth ? new Date(date.getFullYear(), date.getMonth() + 1, 1) : addDays(date, 1)) {
+      const label = groupByMonth ? monthLabel(date) : dateText(localISO(date));
+      bins.push({ label, value: byDate.get(groupByMonth ? monthKey(date) : localISO(date)) || 0 });
+    }
+    const max = Math.max(1, ...bins.map(bin => bin.value));
+    const limit = Number(state.profile.monthlyExpenseLimit) || 0;
+    const percent = limit > 0 ? Math.round(analytics.monthExpense / limit * 1000) / 10 : 0;
+    const remaining = limit - analytics.monthExpense;
+    const fmt = value => dashboardMoney.format(value) + ' ₽';
+    return `
+      <div class="ios-segments" aria-label="Период финансов">${[['day','Сегодня'],['week','Неделя'],['month','Месяц'],['year','Год']].map(([id, label]) => `<button type="button" data-ios-finance-period="${id}" aria-pressed="${id === financeOverviewPeriod}">${label}</button>`).join('')}</div>
+      <section class="ios-panel ios-highlight">
+        <div class="ios-panel-heading"><h2>${headingIcon('wallet', 'Бюджет на жизнь')}</h2><label class="ios-inline-picker"><span class="ios-sr">Месяц</span><select id="financeMonthPicker">${monthsForSelect().map(key => `<option value="${key}" ${key === analytics.selectedMonth ? 'selected' : ''}>${escapeHtml(monthName(key))}</option>`).join('')}</select></label></div>
+        <div class="ios-budget-value"><strong>${fmt(analytics.monthExpense)}</strong> <small>${limit > 0 ? ' / ' + fmt(limit) : ' · лимит не задан'}</small></div>
+        ${limit > 0 ? `<progress class="ios-progress" value="${Math.min(100, Math.max(0, percent))}" max="100" aria-label="Использовано бюджета"></progress><div class="ios-split"><small>Использовано: ${numberText(percent)}%</small><small class="${remaining < 0 ? 'ios-negative' : 'ios-positive'}">${remaining < 0 ? 'Сверх лимита: ' : 'Осталось: '}${fmt(Math.abs(remaining))}</small></div>` : ''}
+      </section>
+      <div class="ios-grid">
+        <section class="ios-panel ios-stat"><span class="ios-icon-tile">${uiIcon('trend')}</span><div><small>Доходы</small><strong class="ios-positive">${fmt(income)}</strong></div></section>
+        <section class="ios-panel ios-stat"><span class="ios-icon-tile ios-negative">${uiIcon('minus')}</span><div><small>Расходы</small><strong class="ios-negative">${fmt(expense)}</strong></div></section>
+      </div>
+      <section class="ios-panel"><div class="ios-panel-heading"><h2>Структура расходов</h2><small>${fmt(expense)}</small></div>
+        ${rows.length && expense > 0 ? `<div class="ios-stacked" aria-hidden="true">${rows.map(([, value], index) => `<i style="flex:${Math.max(0, value / expense)};background:${colors[index]}"></i>`).join('')}</div>
+        <ul class="ios-category-list">${rows.map(([label, value], index) => `<li><i style="background:${colors[index]}"></i><span>${escapeHtml(label)}</span><strong>${fmt(value)}</strong><small>${numberText(value / expense * 100)}%</small></li>`).join('')}</ul>` : '<p>За этот период расходов нет.</p>'}
+      </section>
+      <section class="ios-panel"><h2>${groupByMonth ? 'Расходы по месяцам' : 'Расходы по дням'}</h2><div class="ios-bars" aria-label="Динамика расходов">${bins.map(bin => `<span ${bin.value > 0 ? 'tabindex="0"' : ''} title="${bin.label}: ${fmt(bin.value)}" aria-label="${bin.label}: ${fmt(bin.value)}" style="--bar:${Math.max(0, bin.value / max) * 100}%"><i></i></span>`).join('')}</div><div class="ios-split"><small>${bins[0]?.label || ''}</small><small>${bins.length > 1 ? bins.at(-1).label : ''}</small></div></section>
+      <p class="ios-panel ios-notice">${uiIcon('transfer')}<span>Переводы между своими счетами учитываются отдельно от доходов и расходов.</span></p>`;
+  }
+
   function renderFinance() {
     ensureRecurringObligations();
     const analytics = getFinanceAnalytics(financeSelectedMonth);
@@ -1797,11 +1967,17 @@
     const capitalChange = previousCapital ? percentageChange(analytics.capital, previousCapital) : null;
     const monthIsCurrent = analytics.selectedMonth === monthKey(new Date());
     app.innerHTML = `
+      ${financeTab === 'overview' ? financePeriodOverview(analytics) : ''}
+      <div class="ios-module-links" aria-label="Разделы финансов">
+        ${[['accounts','wallet','Все счета'],['operations','history','История операций'],['obligations','card','Кредиты и обязательства']].map(([key, icon, label]) => `<button class="ios-shortcut" type="button" data-finance-tab-jump="${key}">${uiIcon(icon)}<span>${label}</span>${uiIcon('arrow')}</button>`).join('')}
+        <button class="ios-shortcut" id="iosInvestments" type="button">${uiIcon('trend')}<span>Инвестиции</span>${uiIcon('arrow')}</button>
+      </div>
+      <details class="ios-legacy"><summary>Капитал и дополнительные показатели</summary>
       <section class="hero compact finance-hero finance-master-card">
         <div class="finance-hero-head">
           <div><p class="eyebrow">Общий капитал</p><div class="kpi">${money(analytics.capital)}</div></div>
           <div class="finance-head-actions">
-            <label class="hero-month-picker"><span>Месяц</span><select id="financeMonthPicker">${monthsForSelect().map(key => `<option value="${key}" ${key === analytics.selectedMonth ? 'selected' : ''}>${escapeHtml(monthName(key))}</option>`).join('')}</select></label>
+            ${financeTab !== 'overview' ? `<label class="hero-month-picker"><span>Месяц</span><select id="financeMonthPicker">${monthsForSelect().map(key => `<option value="${key}" ${key === analytics.selectedMonth ? 'selected' : ''}>${escapeHtml(monthName(key))}</option>`).join('')}</select></label>` : ''}
             <span class="compare ${capitalChange === null ? 'neutral' : capitalChange >= 0 ? 'good' : 'bad'}">${capitalChange === null ? 'первая база' : `${capitalChange >= 0 ? '↑' : '↓'} ${Math.abs(capitalChange)}%`}</span>
           </div>
         </div>
@@ -1824,6 +2000,7 @@
         <div class="metric-row goal-row"><span>Цель: ${money(state.profile.capitalTarget)}</span><strong>${progress}%</strong></div>
         <div class="progress"><span style="width:${progress}%"></span></div>
       </section>
+      </details>
       <section class="tabs finance-tabs">
         ${[['overview', 'Обзор'], ['operations', 'Операции'], ['accounts', 'Счета'], ['obligations', 'Платежи']].map(([key, label]) => `<button class="tab ${financeTab === key ? 'active' : ''}" type="button" data-finance-tab="${key}">${label}</button>`).join('')}
       </section>
@@ -1831,8 +2008,17 @@
     `;
     bindCommon();
     $$('[data-finance-tab]').forEach(button => button.addEventListener('click', () => { financeTab = button.dataset.financeTab; renderFinance(); }));
-    $('#financeMonthPicker')?.addEventListener('change', event => { financeSelectedMonth = event.target.value || monthKey(new Date()); renderFinance(); });
+    $$('[data-ios-finance-period]').forEach(button => button.addEventListener('click', () => { financeOverviewPeriod = button.dataset.iosFinancePeriod; renderFinance(); }));
+    $('#iosInvestments').addEventListener('click', openInvestmentOverview);
     bindFinanceActions();
+  }
+
+  function openInvestmentOverview() {
+    const accounts = state.accounts.filter(account => account.type === 'investment' || /инвестиц/i.test(account.name));
+    openModal('Инвестиции', `
+      <section class="ios-panel"><h3>Счета для пополнения</h3>
+        ${accounts.length ? `<ul class="ios-category-list">${accounts.map(account => `<li><span>${escapeHtml(account.name)}</span><strong>${dashboardMoney.format(account.balance)} ₽</strong></li>`).join('')}</ul>` : '<p>Инвестиционных счетов пока нет.</p>'}
+      </section><p>Стоимость брокерского портфеля здесь не отображается. Для неё нужен отдельный источник данных.</p>`, null, { hideActions: true });
   }
 
   function financeTabContent(tab, analytics) {
@@ -2206,10 +2392,12 @@
 
 
   function lifeTypeTitle(type) {
+    if (type === 'dream') return 'Мечты';
     return ({ travel: 'Путешествия', wish: 'Желания', goal: 'Цели', done: 'Выполнено' })[type] || 'Желания';
   }
 
   function lifeTypeIcon(type) {
+    if (type === 'dream') return '✦';
     return ({ travel: '🌍', wish: '⭐', goal: '🎯', done: '🏆' })[type] || '⭐';
   }
 
@@ -2235,11 +2423,11 @@
   }
 
   function renderLifeMap() {
-    const types = ['travel', 'wish', 'goal', 'done'];
+    const types = ['travel', 'wish', 'dream', 'goal', 'done'];
     const countFor = type => state.lifeMap.filter(item => type === 'done' ? (item.type === 'done' || item.status === 'done') : item.type === type && item.status !== 'done').length;
     app.innerHTML = `
       <section class="life-page-head">
-        <button class="life-back" type="button" id="backToTasks" aria-label="Вернуться в задачи">‹ <span>Задачи</span></button>
+        <button class="life-back" type="button" id="backToTasks" aria-label="Назад">‹ <span>${lifeReturnScreen === 'growth' ? 'Цели' : 'План'}</span></button>
         <div class="life-page-title"><p class="eyebrow">Life Map</p><h2>Карта жизни</h2></div>
         <button class="life-head-add" type="button" id="addLifeHead" aria-label="Добавить запись">+</button>
       </section>
@@ -2260,17 +2448,17 @@
           </section>`;
         }).join('')}
       </div>`;
-    $('#backToTasks')?.addEventListener('click', () => switchScreen('tasks'));
+    $('#backToTasks')?.addEventListener('click', () => switchScreen(lifeReturnScreen));
     $('#addLifeWish')?.addEventListener('click', () => openLifeModal());
     $('#addLifeHead')?.addEventListener('click', () => openLifeModal());
     bindLifeMapActions();
   }
 
-  function openLifeModal(item = null) {
-    openModal(item ? 'Изменить Life Map' : '+ Добавить желание', `
+  function openLifeModal(item = null, preset = 'wish') {
+    openModal(item ? 'Изменить Life Map' : preset === 'dream' ? 'Новая мечта' : 'Новая запись', `
       <div class="field"><label>Название</label><input name="title" required value="${escapeHtml(item?.title || '')}" placeholder="Например, поездка в Японию"></div>
       <div class="form-grid">
-        <div class="field"><label>Категория</label><select name="type"><option value="wish" ${!item || item?.type === 'wish' ? 'selected' : ''}>Желание</option><option value="travel" ${item?.type === 'travel' ? 'selected' : ''}>Путешествие</option><option value="goal" ${item?.type === 'goal' ? 'selected' : ''}>Цель</option><option value="done" ${item?.type === 'done' ? 'selected' : ''}>Выполнено</option></select></div>
+        <div class="field"><label>Категория</label><select name="type"><option value="wish" ${(item?.type || preset) === 'wish' ? 'selected' : ''}>Желание</option><option value="dream" ${(item?.type || preset) === 'dream' ? 'selected' : ''}>Мечта</option><option value="travel" ${item?.type === 'travel' ? 'selected' : ''}>Путешествие</option><option value="goal" ${item?.type === 'goal' ? 'selected' : ''}>Цель</option><option value="done" ${item?.type === 'done' ? 'selected' : ''}>Выполнено</option></select></div>
         <div class="field"><label>Приоритет</label><select name="priority"><option value="high" ${item?.priority === 'high' ? 'selected' : ''}>Высокий</option><option value="medium" ${!item || item?.priority === 'medium' ? 'selected' : ''}>Средний</option><option value="low" ${item?.priority === 'low' ? 'selected' : ''}>Низкий</option></select></div>
       </div>
       <div class="form-grid">
@@ -2564,7 +2752,7 @@
     const items = state.lifeMap.filter(item => item.status !== 'done').sort((a,b)=>lifeMapPriorityScore(b)-lifeMapPriorityScore(a)).slice(0,6);
     openModal('Life Map фильтр', `
       <div class="settings-help-card"><b>Фильтр реальности</b><p>Желание нормально только тогда, когда у него есть бюджет, причина и следующий шаг. Иначе это просто красивая дырка в кошельке.</p></div>
-      <div class="utility-list">${items.length ? items.map(item => `<div class="utility-row"><div><b>${escapeHtml(item.title)} · ${money(item.budget)}</b><small>${Number(item.budget||0) <= analytics.free ? 'можно без удара по свободным деньгам' : 'пока рано: сначала капитал/подушка'} · шаг: ${escapeHtml(item.nextStep || 'не указан')}</small></div><button class="mini-action" type="button" data-go-life="1">Life</button></div>`).join('') : empty('В Life Map пока нет активных желаний.')}</div>
+      <div class="utility-list">${items.length ? items.map(item => `<div class="utility-row"><div><b>${escapeHtml(item.title)} · ${money(item.budget)}</b><small>${Number(item.budget||0) <= analytics.freeBalance ? 'можно без удара по свободным деньгам' : 'пока рано: сначала капитал/подушка'} · шаг: ${escapeHtml(item.nextStep || 'не указан')}</small></div><button class="mini-action" type="button" data-go-life="1">Life</button></div>`).join('') : empty('В Life Map пока нет активных желаний.')}</div>
     `, null, { hideActions:true });
     $('[data-go-life]')?.addEventListener('click', () => { closeModal(); switchScreen('life'); });
   }
@@ -2637,7 +2825,84 @@
     });
   }
 
+  function reservePanel(analytics) {
+    const target = Number(state.profile.cushionTarget);
+    const percent = target > 0 ? Math.round(analytics.cushion / target * 100) : 0;
+    return `<section class="ios-panel ios-highlight">
+      <h2 class="ios-heading-icon">${headingIcon('shield', 'Финансовая безопасность')}</h2>
+      <div class="ios-budget-value"><strong>${dashboardMoney.format(analytics.cushion)} ₽</strong><small>${target > 0 ? ' / ' + dashboardMoney.format(target) + ' ₽' : ' · ориентир не задан'}</small></div>
+      ${target > 0 ? `<progress class="ios-progress" value="${Math.min(100, Math.max(0, percent))}" max="100" aria-label="Прогресс финансовой подушки"></progress><small>Ориентир подушки · ${percent}%</small>` : ''}
+    </section>`;
+  }
+
+  function goalsNavigation() {
+    return `<div class="ios-segments" aria-label="Категория целей">${[['goals','Цели'],['wish','Желания'],['dream','Мечты']].map(([key, label]) => `<button type="button" data-goal-view="${key}" aria-pressed="${key === goalView}">${label}</button>`).join('')}</div>`;
+  }
+
+  function bindGoalsNavigation() {
+    $$('[data-goal-view]').forEach(button => button.addEventListener('click', () => { goalView = button.dataset.goalView; renderGrowth(); }));
+  }
+
+  function renderGoalCollection() {
+    const isWish = goalView === 'wish';
+    const items = state.lifeMap.filter(item => item.status !== 'done' && (isWish ? ['wish','travel'].includes(item.type) : ['dream','goal'].includes(item.type)));
+    const label = isWish ? 'Желания' : 'Мечты';
+    app.innerHTML = `${goalsNavigation()}
+      <section class="ios-panel">
+        <div class="ios-panel-heading"><h2 class="ios-heading-icon">${headingIcon(isWish ? 'bag' : 'spark', label)}</h2><button type="button" class="link-btn" id="iosAddLifeItem">+ Добавить</button></div>
+        <div class="list life-list">${items.length ? items.map(lifeItemCard).join('') : empty(isWish ? 'Желаний пока нет.' : 'Мечтаний пока нет.')}</div>
+      </section>
+      <button class="ios-shortcut" type="button" data-go="life">${uiIcon('layers')}<span>Карта жизни</span>${uiIcon('arrow')}</button>`;
+    bindCommon();
+    bindGoalsNavigation();
+    bindLifeMapActions();
+    $('#iosAddLifeItem').addEventListener('click', () => openLifeModal(null, isWish ? 'wish' : 'dream'));
+  }
+
+  function renderAssistantOverview() {
+    const analytics = getFinanceAnalytics();
+    const debts = openObligations('debt');
+    const recent = window.SENYAAVAI?.getActivity() || [];
+    app.innerHTML = `
+      <div class="ios-ai-label">${uiIcon('spark')}<span>Твой управляющий в GPT</span></div>
+      ${reservePanel(analytics)}
+      <section class="ios-panel ios-warning"><h2 class="ios-heading-icon">${headingIcon('warning', 'Требует внимания')}</h2>
+        <p>${debts.length ? 'Проверь актуальность остатков по открытым обязательствам.' : 'Открытых долгов в приложении нет.'}</p>
+        <button type="button" class="link-btn" id="iosAssistantDebts">Кредиты и обязательства</button>
+      </section>
+      <section class="ios-panel"><div class="ios-panel-heading"><h2>Источники данных</h2><small id="iosSyncState"></small></div>
+        <button type="button" class="ios-shortcut ios-inset" id="iosAssistantSheets"><img src="assets/home/imgIconSheets.svg" width="22" height="22" alt=""><span><b>Google Sheets · Финансы</b><small>Счета, операции и обязательства</small></span>${uiIcon('arrow')}</button>
+        <button type="button" class="ios-shortcut ios-inset" id="iosAssistantExport">${uiIcon('note')}<span><b>Отчёт для GPT</b><small>Финансы, цели, задачи и заметки</small></span>${uiIcon('arrow')}</button>
+      </section>
+      <section class="ios-panel ios-highlight"><h2 class="ios-heading-icon">${headingIcon('spark', 'Что анализировать в GPT')}</h2><p>Финансы, задачи и цели доступны в отчёте из приложения. Для анализа используй актуальную выгрузку.</p></section>
+      <section class="ios-panel"><div class="ios-panel-heading"><h2 class="ios-heading-icon">${headingIcon('history', 'История действий')}</h2><button type="button" class="link-btn" id="iosAssistantHistory">Все</button></div>
+        <ul class="ios-event-list">${recent.length ? recent.slice(0, 3).map(item => `<li><span>${uiIcon('check')}</span><strong>${escapeHtml(item.title)}</strong><small>${item.at && Number.isFinite(Date.parse(item.at)) ? new Intl.DateTimeFormat('ru-RU', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(item.at)) : ''}</small></li>`).join('') : '<li>Сохранённых действий пока нет.</li>'}</ul>
+      </section>
+      <a class="ios-shortcut ios-cta" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">${uiIcon('spark')}<span>Открыть ChatGPT</span>${uiIcon('external')}</a>`;
+    $('#iosAssistantDebts').addEventListener('click', () => { financeTab = 'obligations'; switchScreen('finance'); });
+    $('#iosAssistantSheets').addEventListener('click', () => $('#aosSheetTrigger').click());
+    $('#iosAssistantExport').addEventListener('click', exportChatGPTData);
+    $('#iosAssistantHistory').addEventListener('click', () => window.SENYAAVAI?.open('activity'));
+    refreshSyncStatus();
+  }
+
+  function refreshSyncStatus() {
+    const details = window.AlexanderSheetsStatus?.();
+    const verified = details?.verifiedAt && details.current
+      ? new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(details.verifiedAt)) : '';
+    const label = verified ? 'Проверено в ' + verified : details?.connected ? 'Подключено' : 'Статус не подтверждён';
+    const node = $('#iosSyncState');
+    if (node) node.textContent = label;
+    $('#aosSheetTrigger').dataset.syncConnected = details?.connected ? 'true' : 'false';
+  }
+
+  window.addEventListener('aos:sheets-status', refreshSyncStatus);
+  window.addEventListener('aos-finance-changed', refreshSyncStatus);
+  document.addEventListener('visibilitychange', refreshSyncStatus);
+  window.addEventListener('aos:operation-mode', event => openHomeOperation(event.detail.mode, event.detail.draft));
+
   function renderGrowth() {
+    if (goalView !== 'goals') { renderGoalCollection(); return; }
     const analytics = getFinanceAnalytics();
     const months = growthRange === 'year' ? 12 : growthRange === 'week' ? 3 : 6;
     const moneySeries = monthlyMoneySeries(months);
@@ -2668,6 +2933,14 @@
     });
 
     app.innerHTML = `
+      ${goalsNavigation()}
+      ${reservePanel(analytics)}
+      <section class="section compact-section" id="goalDynamics">
+        <div class="section-head"><h2>Цели</h2><button class="link-btn" type="button" id="addGoal">Добавить</button></div>
+        <div class="list goal-list">${activeGoals.length ? activeGoals.map(goalItem).join('') : empty('Добавьте первую цель.')}</div>
+      </section>
+
+      <details class="ios-legacy"><summary>Динамика и недельный разбор</summary>
       <section class="tabs progress-period-tabs premium-period-tabs">
         ${[['week','Неделя'],['month','Месяц'],['year','Год']].map(([key,label]) => `<button class="tab ${growthRange === key ? 'active' : ''}" type="button" data-growth-range="${key}">${label}</button>`).join('')}
       </section>
@@ -2692,11 +2965,6 @@
         <div class="premium-progress"><i style="width:${currentHabits.rate}%"></i></div>
       </section>
 
-      <section class="section compact-section" id="goalDynamics">
-        <div class="section-head"><h2>Цели</h2><button class="link-btn" type="button" id="addGoal">Добавить</button></div>
-        <div class="list goal-list">${activeGoals.length ? activeGoals.map(goalItem).join('') : empty('Добавьте первую цель.')}</div>
-      </section>
-
       <section class="section compact-section" id="habitDynamics">
         <div class="section-head"><h2>Привычки</h2><button class="link-btn" type="button" id="addHabit">Добавить</button></div>
         <div class="list premium-habit-list">${state.habits.length ? state.habits.map(habitItem).join('') : empty('Добавьте полезную привычку.')}</div>
@@ -2715,8 +2983,10 @@
       <section class="section compact-section">
         <div class="section-head"><h2>Динамика денег</h2><span class="badge">${growthRange === 'year' ? '12 месяцев' : growthRange === 'week' ? '3 месяца' : '6 месяцев'}</span></div>
         <div class="card chart-card premium-chart-card">${dualBarChart(moneySeries)}</div>
-      </section>`;
+      </section>      </details>
+`;
 
+    bindGoalsNavigation();
     bindCommon();
     $$('[data-growth-range]').forEach(button => button.addEventListener('click', () => { growthRange = button.dataset.growthRange; renderGrowth(); }));
     $('#addGoal')?.addEventListener('click', () => openGoalModal());
@@ -2857,7 +3127,7 @@
   }
 
   function openGlobalAdd() {
-    openOtherActionsMenu(currentScreen !== 'dashboard');
+    openOtherActionsMenu(currentScreen !== 'dashboard', currentScreen !== 'dashboard');
   }
 
   function quickCategoryButton(categoryId, label, selected, custom = false) {
@@ -2881,9 +3151,34 @@
       <div class="custom-category-list" id="customCategoryList" hidden>${custom.map(category => `<div><span><b>${escapeHtml(category.name)}</b><small>Своя категория расходов</small></span><button type="button" data-delete-custom-category="${category.id}" aria-label="Удалить ${escapeHtml(category.name)}">×</button></div>`).join('')}</div>`;
   }
 
-  function openQuickExpenseModal(preferredAccountId = '') {
+  function operationModeMarkup(type) {
+    return `<div class="ios-segments" aria-label="Тип операции">${[['income','Доход'],['expense','Расход'],['transfer','Перевод']].map(([mode,label]) => `<button type="button" data-ios-operation="${mode}" aria-pressed="${mode === type}" ${mode === 'transfer' && state.accounts.length < 2 ? 'disabled' : ''}>${label}</button>`).join('')}</div>`;
+  }
+
+  function openHomeOperation(type, draft = {}) {
+    const account = draft.accountId || getDefaultAccount().id;
+    if (type === 'transfer') {
+      window.AlexanderOSV155.openAccountFlow(account, 'transfer', draft);
+      return;
+    }
+    if (type === 'expense') openQuickExpenseModal(account, true);
+    else openTransactionModal(null, 'income', true);
+    for (const key of ['amount', 'date', 'accountId', 'title']) {
+      const input = modalForm.elements.namedItem(key);
+      if (input && draft[key]) input.value = draft[key];
+    }
+    $$('[data-ios-operation]', modalBody).forEach(button => button.addEventListener('click', () => {
+      if (button.dataset.iosOperation === type) return;
+      const data = Object.fromEntries(new FormData(modalForm));
+      closeModal();
+      openHomeOperation(button.dataset.iosOperation, data);
+    }));
+  }
+
+  function openQuickExpenseModal(preferredAccountId = '', homeOperation = false) {
     const initialCategory = expenseCategoryList().some(([id]) => id === state.profile.lastExpenseCategory) ? state.profile.lastExpenseCategory : 'groceries';
-    openModal('Быстрый расход', `
+    openModal(homeOperation ? 'Новая операция' : 'Быстрый расход', `
+      ${homeOperation ? operationModeMarkup('expense') : ''}
       <div class="quick-expense-form">
         <div class="quick-amount-wrap"><span>−</span><input id="quickExpenseAmount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="0"><b>₽</b></div>
         <div class="quick-amounts"><button type="button" data-add-amount="100">+100</button><button type="button" data-add-amount="500">+500</button><button type="button" data-add-amount="1000">+1 000</button></div>
@@ -2894,7 +3189,7 @@
           <div class="field"><label>Дата</label><input name="date" type="date" value="${todayISO()}"></div>
         </div>
         <div class="field"><label>Комментарий <small>необязательно</small></label><input name="title" placeholder="Например, кредит или такси"></div>
-        <button class="quick-more-actions" type="button" id="openOtherActions">Доход, задача или проект</button>
+        ${homeOperation ? '' : `<button class="quick-more-actions" type="button" id="openOtherActions">Доход, задача или проект</button>`}
       </div>
     `, form => {
       const data = Object.fromEntries(new FormData(form));
@@ -2909,7 +3204,7 @@
       state.profile.lastExpenseCategory = category;
       state.profile.lastExpenseAccountId = transaction.accountId;
       return true;
-    }, { submitText: 'Сохранить расход' });
+    }, { submitText: homeOperation ? 'Добавить операцию' : 'Сохранить расход', dialogClass: homeOperation ? 'ios-operation-modal' : '' });
 
     const bindCategoryArea = () => {
       const area = $('#quickCategoryArea');
@@ -2957,12 +3252,12 @@
     $('#openOtherActions')?.addEventListener('click', () => { closeModal(); openOtherActionsMenu(); });
   }
 
-  function openOtherActionsMenu(includeFinance = true) {
+  function openOtherActionsMenu(includeFinance = true, includeTask = true) {
     openModal('Добавить', `
       <div class="quick-sheet vnext-quick-sheet premium-quick-sheet">
         ${includeFinance ? `<button type="button" class="primary-action" data-quick="expense"><span>−</span><b>Расход</b><small>Внести за несколько секунд</small><i>›</i></button>
         <button type="button" data-quick="income"><span>＋</span><b>Доход</b><small>Зарплата, клиент или проект</small><i>›</i></button>` : ''}
-        <button type="button" data-quick="task"><span>✓</span><b>Задача</b><small>Добавить конкретное действие</small><i>›</i></button>
+        ${includeTask ? `<button type="button" data-quick="task"><span>✓</span><b>Задача</b><small>Добавить конкретное действие</small><i>›</i></button>` : ''}
         <button type="button" data-quick="project"><span>▣</span><b>Проект</b><small>Клиент или собственный проект</small><i>›</i></button>
         <button type="button" data-quick="note"><span>✦</span><b>Заметка</b><small>Мысль, идея или наблюдение</small><i>›</i></button>
         <button type="button" data-quick="focus"><span>◎</span><b>Фокус дня</b><small>Главное действие на сегодня</small><i>›</i></button>
@@ -2996,7 +3291,7 @@
   }
 
   function openModal(title, body, action, options = {}) {
-    modal.classList.remove('quick-add-dialog');
+    modal.classList.remove('quick-add-dialog', 'ios-operation-modal');
     if (options.dialogClass) modal.classList.add(options.dialogClass);
     modalTitle.textContent = title;
     modalBody.innerHTML = body;
@@ -3011,7 +3306,7 @@
   function closeModal() {
     modalAction = null;
     modalForm.reset();
-    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog');
+    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog', 'ios-operation-modal');
     if (modal.open) modal.close();
     unlockBodyForModal();
   }
@@ -3089,18 +3384,24 @@
     return list.map(([value, label]) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`).join('');
   }
 
-  function openTransactionModal(item = null, presetType = 'expense') {
+  function openTransactionModal(item = null, presetType = 'expense', homeOperation = false) {
     const type = item?.type || presetType;
-    openModal(item ? 'Изменить операцию' : type === 'income' ? 'Новый доход' : 'Новый расход', `
-      <div class="form-grid">
-        <div class="field"><label>Тип</label><select name="type" id="transactionType"><option value="expense" ${type === 'expense' ? 'selected' : ''}>Расход</option><option value="income" ${type === 'income' ? 'selected' : ''}>Доход</option></select></div>
+    openModal(homeOperation ? 'Новая операция' : item ? 'Изменить операцию' : type === 'income' ? 'Новый доход' : 'Новый расход', `
+      ${homeOperation ? operationModeMarkup(type) : ''}
+      <div class="form-grid ios-operation-amount">
+        <div class="field" ${homeOperation ? 'hidden' : ''}><label>Тип</label><select name="type" id="transactionType"><option value="expense" ${type === 'expense' ? 'selected' : ''}>Расход</option><option value="income" ${type === 'income' ? 'selected' : ''}>Доход</option></select></div>
         <div class="field"><label>Сумма, ₽</label><input name="amount" type="number" min="0.01" step="0.01" required value="${item?.amount ?? ''}" inputmode="decimal"></div>
       </div>
-      <div class="field"><label>Название</label><input name="title" required value="${escapeHtml(item?.title || '')}" placeholder="Например, продукты или зарплата"></div>
+      ${homeOperation ? `<div class="field"><label class="ios-form-label" for="iosOperationDate">${headingIcon('calendar','Дата')}</label><input id="iosOperationDate" name="date" type="date" value="${todayISO()}" required></div>
+        <div class="field"><label class="ios-form-label" for="iosOperationAccount">${headingIcon('wallet','Счёт')}</label><select id="iosOperationAccount" name="accountId">${accountOptions(getDefaultAccount().id)}</select></div>
+        <div class="field"><label class="ios-form-label" for="transactionCategory">${headingIcon('layers','Категория')}</label><select id="transactionCategory" name="category">${categoryOptions(type, 'salary')}</select></div>
+        <div class="field"><label class="ios-form-label" for="iosOperationTitle">${headingIcon('note','Комментарий')}</label><input id="iosOperationTitle" name="title" placeholder="Необязательно"></div>
+        <details class="ios-legacy"><summary>Проект и дополнительные сведения</summary>` : `      <div class="field"><label>Название</label><input name="title" required value="${escapeHtml(item?.title || '')}" placeholder="Например, продукты или зарплата"></div>
       <div class="form-grid">
         <div class="field"><label>Категория</label><select name="category" id="transactionCategory">${categoryOptions(type, item?.category || (type === 'income' ? 'salary' : 'groceries'))}</select></div>
         <div class="field"><label>Дата</label><input name="date" type="date" value="${item?.date || todayISO()}"></div>
       </div>
+`}
       <div id="expenseDetails" ${type === 'income' ? 'hidden' : ''}>
         <div class="form-grid">
           <div class="field"><label>Характер траты</label><select name="necessity"><option value="required" ${item?.necessity === 'required' ? 'selected' : ''}>Обязательная</option><option value="optional" ${!item || item?.necessity !== 'required' ? 'selected' : ''}>Необязательная</option></select></div>
@@ -3108,11 +3409,13 @@
         </div>
       </div>
       <div class="field"><label>Связать с проектом</label><select name="projectId">${projectOptions(item?.projectId || '')}</select></div>
-      <div class="field"><label>Счёт</label><select name="accountId">${accountOptions(item?.accountId || getDefaultAccount().id)}</select><small>Доход пополнит выбранный счёт, расход уменьшит его баланс.</small></div>
+      ${homeOperation ? '' : `<div class="field"><label>Счёт</label><select name="accountId">${accountOptions(item?.accountId || getDefaultAccount().id)}</select><small>Доход пополнит выбранный счёт, расход уменьшит его баланс.</small></div>`}
       <div class="field"><label>Комментарий</label><textarea name="notes" placeholder="На что именно или откуда доход">${escapeHtml(item?.notes || '')}</textarea></div>
+      ${homeOperation ? '</details>' : ''}
     `, form => {
       const data = Object.fromEntries(new FormData(form));
       data.amount = Number(data.amount || 0);
+      if (homeOperation && !data.title.trim()) data.title = categoryLabel(data.category);
       if (!data.title.trim() || data.amount <= 0) return false;
       if (data.type === 'income') { data.necessity = ''; data.scope = ''; }
       const candidate = { id: item?.id || uid(), ...data, createdAt: item?.createdAt || new Date().toISOString() };
@@ -3126,7 +3429,7 @@
         applyTransactionToAccount(candidate, 1);
       }
       return true;
-    });
+    }, { submitText: homeOperation ? 'Добавить операцию' : 'Сохранить', dialogClass: homeOperation ? 'ios-operation-modal' : '' });
     $('#transactionType').addEventListener('change', event => {
       const select = $('#transactionCategory');
       select.innerHTML = categoryOptions(event.target.value, event.target.value === 'income' ? 'salary' : 'groceries');
@@ -3381,7 +3684,10 @@
     if (changed) saveState();
   }
 
+  let lifeReturnScreen = 'tasks';
+
   function switchScreen(screen) {
+    if (screen === 'life') lifeReturnScreen = currentScreen === 'growth' ? 'growth' : 'tasks';
     setFloatingAddVisible(false);
     window.scrollTo({ top: 0, behavior: 'auto' });
     currentScreen = screen;
@@ -3661,7 +3967,7 @@
 
   function openProfileSettings() {
     openModal('Профиль', `
-      <div class="profile-editor-head"><div class="settings-avatar">S</div><div><b>Alexander OS</b><small>Персональные настройки</small></div></div>
+      <div class="profile-editor-head"><div class="settings-avatar"><img src="assets/home/imgA.svg" alt="" width="24" height="24"></div><div><b>Alexander OS</b><small>Персональные настройки</small></div></div>
       <div class="field"><label>Имя</label><input name="name" value="${escapeHtml(state.profile.name || '')}" required></div>
     `, form => {
       const data = Object.fromEntries(new FormData(form));
@@ -3946,7 +4252,7 @@
     target.innerHTML = `
       <section class="settings-screen v11-settings">
         <button class="card settings-profile-card" type="button" id="profileSettings">
-          <div class="settings-avatar">S</div><div><h2>${escapeHtml(state.profile.name || 'Пользователь')}</h2><p>Твоя система. Твой прогресс. Твоя жизнь.</p></div><span>›</span>
+          <div class="settings-avatar"><img src="assets/home/imgA.svg" alt="" width="24" height="24"></div><div><h2>${escapeHtml(state.profile.name || 'Пользователь')}</h2><p>Твоя система. Твой прогресс. Твоя жизнь.</p></div><span>›</span>
         </button>
 
         <section class="card v11-theme-card">
@@ -4207,7 +4513,7 @@
 - Долги: ${money(analytics.debt)}
 - Финансовая подушка: ${money(analytics.cushion)}
 - Ликвидно: ${money(analytics.liquid)}
-- Свободный остаток после ближайших платежей: ${money(analytics.freeBalance)}
+- Свободный остаток за вычетом подушки и ближайших платежей: ${money(analytics.freeBalance)}
 - Доход за текущий месяц: ${money(analytics.monthIncome)}
 - Расход за текущий месяц: ${money(analytics.monthExpense)}
 - Чистый поток месяца: ${money(analytics.monthBalance)}
