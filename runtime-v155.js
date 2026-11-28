@@ -221,6 +221,7 @@
     const screen=$('.settings-screen',modalBody||document);if(!screen)return;
     $$('.settings-row[id]',screen).forEach(row=>{const icon=$('.settings-icon',row),key=SETTINGS_ICON_MAP[row.id];if(icon&&key&&icon.dataset.aos153Icon!==key){icon.dataset.aos153Icon=key;icon.innerHTML=ICONS[key];}});
     const importRow=$('.file-row',screen);if(importRow){const icon=$('.settings-icon',importRow);if(icon&&icon.dataset.aos153Icon!=='import'){icon.dataset.aos153Icon='import';icon.innerHTML=ICONS.import;}}
+    if (screen.classList.contains('ios-settings-screen')) return;
     $('.v11-theme-card',screen)?.classList.add('aos152-inline-theme-hidden');
     if(!$('#dashboardLabelsSettings',screen)){
       const anchor=$('#homePreferences',screen);if(anchor){
