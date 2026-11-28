@@ -260,10 +260,9 @@ body[data-screen]:not([data-screen="dashboard"]) .topbar h1 { font-size: clamp(2
 .finance-period-title { font-size: 16px; margin: 0 0 8px; }
 #modal.ios-home-operation[open] {
   position: fixed;
-  inset: var(--operation-top, 0px) 0 auto;
+  inset: auto 0 var(--operation-bottom, 0px) !important;
   margin: 0 auto;
-  height: var(--operation-viewport, 100dvh);
-  max-height: var(--operation-viewport, 100dvh) !important;
+
 }
 #modal.ios-home-operation .modal-card {
   display: flex;
@@ -530,7 +529,6 @@ body[data-screen="finance"] #financeTabContent { display: grid; gap: 12px; }
 .ios-add-menu button:focus-visible { outline: 2px solid var(--ios-positive); outline-offset: -2px; }
 
 #modal.ios-home-operation[open] {
-  top: calc(var(--operation-top, 0px) + env(safe-area-inset-top));
   height: auto !important;
   max-height: calc(var(--operation-viewport, 100dvh) - env(safe-area-inset-top)) !important;
 }
@@ -725,3 +723,30 @@ body[data-screen="finance"] #financeTabContent { display: grid; gap: 12px; }
   text-align: start;
 }
 .finance-balance-summary #openFinanceCapital { width: 100%; margin-top: 8px; }
+
+
+#modal.ios-home-operation {
+  --operation-control-height: 48px;
+  --operation-top-clearance: env(safe-area-inset-top, 0px);
+}
+#modal.ios-home-operation.ios-operation-keyboard { --operation-top-clearance: 8px; }
+#modal.ios-home-operation[open] { max-height: calc(var(--operation-viewport, 100dvh) - var(--operation-top-clearance)) !important; }
+#modal.ios-home-operation .modal-card { max-height: calc(var(--operation-viewport, 100dvh) - var(--operation-top-clearance) - 2px) !important; }
+#modal.ios-home-operation.ios-operation-keyboard .modal-actions { padding-bottom: 8px !important; }
+#modal.ios-home-operation .field :is(input, select) {
+  box-sizing: border-box;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: var(--operation-control-height) !important;
+  min-height: var(--operation-control-height) !important;
+  margin-inline: 0 !important;
+}
+#modal.ios-home-operation input[type="date"] { appearance: none; -webkit-appearance: none; }
+#modal.ios-home-operation .expense-category-chip { height: var(--operation-control-height); }
+#modal.ios-home-operation .expense-category-chip span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
