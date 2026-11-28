@@ -259,7 +259,17 @@ try {
   await click('[data-screen=growth]');
   await click('#addGoal');
   await set('#modal [name=title]', 'QA synthetic goal');
+  await set('#modal [name=current]', '89.31');
+  await set('#modal [name=target]', '100');
+  await set('#modal [name=unit]', '₽');
   await click('#modalSubmit');
+  assert.match(await getText('.ios-goal-row'), /89%.*89,31 ₽.*100 ₽/);
+  await click('.edit-goal');
+  assert.equal(await js("document.querySelector('#modal [name=current]').value"), '89.31');
+  await click('#modalClose');
+  await js('window.scrollTo(0, document.documentElement.scrollHeight)');
+  await waitTime(120);
+  assert.equal(await js("document.querySelector('#floatingAdd').getAttribute('aria-hidden')"), 'true');
   await click('#aosSheetTrigger');
   await click('#aosSyncNow');
   await wait("window.AlexanderSheetsStatus().current && JSON.parse(sessionStorage.qaSheets)['AOS_Цели']?.some(row=>row.includes('QA synthetic goal'))");

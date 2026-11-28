@@ -2211,19 +2211,30 @@
 
   function goalItem(goal) {
     const current = goalCurrent(goal);
-    const percent = Math.max(0, Math.min(100, Math.round(current / Math.max(1, Number(goal.target || 1)) * 100)));
-    const pace = goalPace(goal, current, percent);
-    return `<article class="card goal-card premium-goal-card">
-      <div class="premium-goal-head">
-        <div class="premium-goal-icon">◎</div>
-        <div class="premium-goal-copy"><small>Цель</small><h3>${escapeHtml(goal.title)}</h3></div>
-        <strong>${percent}%</strong>
+    const target = Number(goal.target);
+    const percent = target > 0 ? Math.round(current / target * 100) : null;
+    const bar = Math.max(0, Math.min(100, percent || 0));
+    const format = value => rubleFormat.format(value) + (goal.unit ? ' ' + escapeHtml(goal.unit) : '');
+    const pace = target > 0 ? goalPace(goal, current, bar) : null;
+    const id = escapeHtml(goal.id);
+    return `<article class="ios-goal-row">
+      <div class="ios-goal-head">
+        <span class="ios-icon-tile">${uiIcon(goal.autoSource === 'monthlyIncome' ? 'trend' : goal.autoSource === 'capital' ? 'wallet' : 'target')}</span>
+        <h3>${escapeHtml(goal.title)}</h3>
+        ${percent !== null ? `<strong class="ios-goal-percent">${percent}%</strong>` : ''}
       </div>
-      <div class="premium-goal-values"><b>${numberText(current)}${goal.unit ? ` ${escapeHtml(goal.unit)}` : ''}</b><span>из ${numberText(goal.target)}${goal.unit ? ` ${escapeHtml(goal.unit)}` : ''}</span></div>
-      <div class="premium-progress"><i style="width:${percent}%"></i></div>
-      <div class="premium-goal-meta"><span class="compare ${pace.cls}">${pace.text}</span>${goal.deadline ? `<span>до ${longDateText(goal.deadline)}</span>` : ''}</div>
-      ${goal.nextAction ? `<div class="item-note premium-next-step"><b>Следующий шаг:</b> ${escapeHtml(goal.nextAction)}</div>` : ''}
-      <div class="item-actions end premium-card-actions"><button class="mini-btn edit-goal" type="button" data-id="${goal.id}" aria-label="Редактировать цель">✎</button><button class="mini-btn delete-goal" type="button" data-id="${goal.id}" aria-label="Удалить цель">×</button></div>
+      <div class="ios-goal-amount"><strong>${format(current)}</strong><small>${target > 0 ? 'из ' + format(target) : 'Ориентир не задан'}</small></div>
+      ${percent !== null ? `<progress class="ios-progress" max="100" value="${bar}" aria-label="Прогресс цели"></progress>` : ''}
+      <div class="ios-goal-meta">
+        ${goal.autoSource === 'monthlyIncome' ? `<small>Доход · ${escapeHtml(monthName(monthKey(new Date())))}</small>` : ''}
+        ${goal.deadline ? `<small>До ${longDateText(goal.deadline)}</small>` : ''}
+        ${percent !== null && percent >= 100 ? '<small class="ios-positive">Цель достигнута</small>' : goal.deadline && goal.autoSource !== 'monthlyIncome' && pace ? `<small class="compare ${pace.cls}">${pace.text}</small>` : ''}
+      </div>
+      ${goal.nextAction ? `<p>${escapeHtml(goal.nextAction)}</p>` : ''}
+      <div class="ios-goal-actions">
+        <button type="button" class="edit-goal" data-id="${id}">Изменить</button>
+        <button type="button" class="delete-goal" data-id="${id}">Удалить</button>
+      </div>
     </article>`;
   }
 
@@ -2747,6 +2758,21 @@
     $$('[data-goal-view]').forEach(button => button.addEventListener('click', () => { goalView = button.dataset.goalView; renderGrowth(); }));
   }
 
+  function goalCollectionItem(item, icon) {
+    const id = escapeHtml(item.id);
+    return `<article class="ios-goal-row">
+      <div class="ios-goal-head"><span class="ios-icon-tile">${uiIcon(icon)}</span><h3>${escapeHtml(item.title)}</h3></div>
+      <div class="ios-goal-amount"><strong>${item.budget > 0 ? money(item.budget) : 'Бюджет не задан'}</strong><small>${lifeStatusText(item.status)}</small></div>
+      ${item.deadline ? `<p>До ${longDateText(item.deadline)}</p>` : ''}
+      ${item.nextStep ? `<p>${escapeHtml(item.nextStep)}</p>` : ''}
+      <div class="ios-goal-actions">
+        <button type="button" class="edit-life" data-id="${id}">Изменить</button>
+        <button type="button" class="mark-life-done" data-id="${id}">Выполнено</button>
+        <button type="button" class="delete-life" data-id="${id}">Удалить</button>
+      </div>
+    </article>`;
+  }
+
   function renderGoalCollection() {
     const isWish = goalView === 'wish';
     const items = state.lifeMap.filter(item => item.status !== 'done' && (isWish ? ['wish','travel'].includes(item.type) : ['dream','goal'].includes(item.type)));
@@ -2754,7 +2780,7 @@
     app.innerHTML = `${goalsNavigation()}
       <section class="ios-panel">
         <div class="ios-panel-heading"><h2 class="ios-heading-icon">${headingIcon(isWish ? 'bag' : 'spark', label)}</h2><button type="button" class="link-btn" id="iosAddLifeItem">+ Добавить</button></div>
-        <div class="list life-list">${items.length ? items.map(lifeItemCard).join('') : `<p class="home-empty">${isWish ? 'Здесь будут желания из карты жизни.' : 'Здесь будут мечты из карты жизни.'}</p>`}</div>
+        <div class="ios-goal-list">${items.length ? items.map(item => goalCollectionItem(item, isWish ? 'bag' : 'spark')).join('') : `<p class="home-empty">${isWish ? 'Здесь будут желания из карты жизни.' : 'Здесь будут мечты из карты жизни.'}</p>`}</div>
       </section>
       <button class="ios-shortcut" type="button" data-go="life">${uiIcon('layers')}<span>Карта жизни</span>${uiIcon('arrow')}</button>`;
     bindCommon();
@@ -2830,7 +2856,7 @@
       app.innerHTML = `${goalsNavigation()}${reservePanel(analytics)}
         <section class="section compact-section" id="goalDynamics">
           <div class="section-head"><h2>Цели</h2><button class="link-btn" type="button" id="addGoal">Добавить</button></div>
-          <div class="list goal-list">${activeGoals.length ? activeGoals.map(goalItem).join('') : '<p class="home-overview-card home-empty">Пока нет целей. Нажми «Добавить», чтобы задать ориентир.</p>'}</div>
+          <div class="ios-goal-list">${activeGoals.length ? activeGoals.map(goalItem).join('') : '<p class="home-overview-card home-empty">Пока нет целей. Нажми «Добавить», чтобы задать ориентир.</p>'}</div>
         </section>`;
       bindGoalsNavigation();
       bindCommon();
@@ -4697,7 +4723,7 @@ ${JSON.stringify(state, null, 2)}
   $('#globalAdd').addEventListener('click', handleGlobalAdd);
   $('#floatingAdd')?.addEventListener('click', handleGlobalAdd);
 
-  const floatingAddScreens = new Set(['projects', 'growth']);
+  const floatingAddScreens = new Set(['projects']);
   let floatingVisible = false;
   let floatingFrame = 0;
   let floatingShowAt = Number.POSITIVE_INFINITY;
