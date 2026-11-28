@@ -1850,7 +1850,10 @@
       <div class="ios-segments" aria-label="Период финансов">${[['day','Сегодня'],['week','Неделя'],['month','Месяц'],['year','Год']].map(([id, label]) => `<button type="button" data-ios-finance-period="${id}" aria-pressed="${id === financeOverviewPeriod}">${label}</button>`).join('')}</div>
       <section class="ios-panel ios-highlight">
         <div class="ios-panel-heading"><h2>${headingIcon('wallet', 'Месячный бюджет')}</h2><label class="ios-inline-picker"><span class="ios-sr">Месяц</span><select id="financeMonthPicker">${monthsForSelect().map(key => `<option value="${key}" ${key === analytics.selectedMonth ? 'selected' : ''}>${escapeHtml(monthName(key))}</option>`).join('')}</select></label></div>
-        <div class="ios-budget-value"><strong>${fmt(analytics.monthExpense)}</strong> <small>${limit > 0 ? ' / ' + fmt(limit) : ' · лимит не задан'}</small></div>
+        <div class="ios-budget-values">
+          <div><small>Потрачено за месяц</small><strong>${fmt(analytics.monthExpense)}</strong></div>
+          <div><small>Лимит на месяц</small><strong>${limit > 0 ? fmt(limit) : 'Не задан'}</strong></div>
+        </div>
         ${limit > 0 ? `<progress class="ios-progress" value="${Math.min(100, Math.max(0, percent))}" max="100" aria-label="Использовано бюджета"></progress><div class="ios-split"><small>Использовано: ${numberText(percent)}%</small><small class="${remaining < 0 ? 'ios-negative' : 'ios-positive'}">${remaining < 0 ? 'Сверх лимита: ' : 'Осталось: '}${fmt(Math.abs(remaining))}</small></div>` : ''}
       </section>
       <h2 class="finance-period-title">Итоги · ${escapeHtml(periodLabel)}</h2>
@@ -3083,23 +3086,6 @@
     return `<button type="button" class="expense-category-chip ${selected === categoryId ? 'active' : ''} ${custom ? 'custom' : ''}" data-expense-category="${escapeHtml(categoryId)}"><span>${escapeHtml(label)}</span>${custom ? '<i aria-hidden="true">•</i>' : ''}</button>`;
   }
 
-  function quickExpenseCategoryMarkup(selected) {
-    const custom = state.customExpenseCategories || [];
-    const preferredIds = [...new Set([selected, ...custom.map(item => item.id), 'groceries', 'cafes', 'transport', 'taxi', 'housing', 'subscriptions', 'health', 'clothing'])].filter(Boolean);
-    const all = expenseCategoryList();
-    const preferred = preferredIds.map(id => all.find(([value]) => value === id)).filter(Boolean);
-    const rest = all.filter(([id]) => !preferredIds.includes(id));
-    return `
-      <div class="expense-category-grid category-favorites">${preferred.map(([id, label]) => quickCategoryButton(id, label, selected, id.startsWith('custom_'))).join('')}</div>
-      ${rest.length ? `<details class="category-more"><summary>Все категории <span>${rest.length}</span></summary><div class="expense-category-grid">${rest.map(([id, label]) => quickCategoryButton(id, label, selected, id.startsWith('custom_'))).join('')}</div></details>` : ''}
-      <div class="category-tools"><button type="button" id="toggleCustomCategory">+ Своя категория</button>${custom.length ? '<button type="button" id="toggleCustomCategoryList">Мои категории</button>' : ''}</div>
-      <div class="custom-category-editor" id="customCategoryEditor" hidden>
-        <div class="field"><label>Название категории</label><input id="customCategoryName" type="text" maxlength="32" placeholder="Например, Автомобиль"></div>
-        <button type="button" class="btn primary full" id="saveCustomCategory">Добавить категорию</button>
-      </div>
-      <div class="custom-category-list" id="customCategoryList" hidden>${custom.map(category => `<div><span><b>${escapeHtml(category.name)}</b><small>Своя категория расходов</small></span><button type="button" data-delete-custom-category="${category.id}" aria-label="Удалить ${escapeHtml(category.name)}">×</button></div>`).join('')}</div>`;
-  }
-
   const OPERATION_DRAFT_KEY = 'aos_operation_draft_v1';
   const OPERATION_MODES = [['income', 'Доход'], ['expense', 'Расход'], ['transfer', 'Перевод']];
   let operationDraft = null;
@@ -3196,8 +3182,8 @@
     openModal('Новая операция', `
       <div class="ios-segments" aria-label="Тип операции">${OPERATION_MODES.map(([mode, label]) => `<button type="button" data-ios-operation="${mode}" aria-pressed="${mode === type}">${label}</button>`).join('')}</div>
       <label class="field ios-operation-sum">Сумма, ₽<input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="18" required placeholder="0,00" value="${escapeHtml(amount || '')}"></label>
-      <label class="field"><span class="ios-form-label">${headingIcon('calendar', 'Дата')}</span><input name="date" type="date" value="${escapeHtml(date || todayISO())}" required></label>
-      <label class="field"><span class="ios-form-label">${headingIcon('wallet', transfer ? 'Со счёта' : 'Счёт')}</span><select name="accountId" required>${accountOptions(source.id, true)}</select></label>
+      <div class="ios-operation-context"><label class="field"><span class="ios-form-label">${headingIcon('calendar', 'Дата')}</span><input name="date" type="date" value="${escapeHtml(date || todayISO())}" required></label>
+      <label class="field"><span class="ios-form-label">${headingIcon('wallet', transfer ? 'Со счёта' : 'Счёт')}</span><select name="accountId" required>${accountOptions(source.id, true)}</select></label></div>
       ${transfer ? `<label class="field"><span class="ios-form-label">${headingIcon('transfer', 'На счёт')}</span><select name="targetAccountId" required></select></label><p class="ios-notice">Перевод не входит в доходы и расходы.</p>`
         : `${type === 'expense' ? homeExpenseCategories(selected) : ''}
           <label class="field"><span class="ios-form-label">${headingIcon('layers', type === 'expense' ? 'Все категории' : 'Категория')}</span><select name="category" required><option value="">Выбрать категорию</option>${categoryOptions(type, selected)}</select></label>`}
@@ -3207,7 +3193,7 @@
           <label class="field">Примечание<textarea name="notes">${escapeHtml(data.notes || '')}</textarea></label>
           ${type === 'expense' ? `<label class="field">Обязательность<select name="necessity">${[['unknown','Не указано'],['required','Обязательная'],['optional','Необязательная']].map(([key,label]) => `<option value="${key}" ${data.necessity === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
           <label class="field">Контекст<select name="scope"><option value="personal">Личная</option><option value="work" ${data.scope === 'work' ? 'selected' : ''}>Рабочая</option></select></label>` : ''}`}
-      </div><p id="homeOperationError" role="alert"></p>`, saveHomeOperation, { submitText: 'Добавить операцию', dialogClass: 'ios-operation-modal ios-home-operation' });
+      </div>${type === 'expense' ? `<details class="ios-operation-custom"><summary>Управление категориями</summary><div id="operationCategoryTools"></div></details>` : ''}<p id="homeOperationError" role="alert"></p>`, saveHomeOperation, { submitText: 'Добавить операцию', dialogClass: 'ios-operation-modal ios-home-operation' });
 
     $('#operationFieldsToggle').addEventListener('click', event => {
       const fields = $('#operationFields');
@@ -3229,6 +3215,34 @@
       $$('[data-expense-category]', modalBody).forEach(button => button.classList.toggle('active', button.dataset.expenseCategory === id));
       captureOperationDraft();
     };
+    const categoryTools = $('#operationCategoryTools');
+    if (categoryTools) {
+      const refreshCategories = id => {
+        modalForm.elements.category.innerHTML = '<option value="">Выбрать категорию</option>' + categoryOptions(type, id);
+        selectCategory(id);
+        renderCategoryTools();
+      };
+      function renderCategoryTools() {
+        categoryTools.innerHTML = `
+          <label class="field">Своя категория<input id="operationCategoryName" maxlength="32" placeholder="Название"></label>
+          <button type="button" class="btn" id="operationCategorySave">Добавить категорию</button>
+          ${state.customExpenseCategories.map(item => `<div class="ios-custom-category"><span>${escapeHtml(item.name)}</span><button type="button" class="btn" data-remove-category="${escapeHtml(item.id)}" aria-label="Удалить категорию ${escapeHtml(item.name)}">×</button></div>`).join('')}`;
+        $('#operationCategorySave').addEventListener('click', () => {
+          try {
+            refreshCategories(createCustomExpenseCategory($('#operationCategoryName').value));
+            $('#homeOperationError').textContent = '';
+          } catch (error) {
+            $('#homeOperationError').textContent = error.message;
+          }
+        });
+        $$('[data-remove-category]', categoryTools).forEach(button => button.addEventListener('click', () => {
+          const id = button.dataset.removeCategory;
+          const selectedId = modalForm.elements.category.value;
+          if (deleteCustomExpenseCategory(id)) refreshCategories(selectedId === id ? 'other_expense' : selectedId);
+        }));
+      }
+      renderCategoryTools();
+    }
     modalForm.elements.category?.addEventListener('change', event => selectCategory(event.target.value));
     $$('[data-expense-category]', modalBody).forEach(button => button.addEventListener('click', () => selectCategory(button.dataset.expenseCategory)));
     $$('[data-ios-operation]', modalBody).forEach(button => button.addEventListener('click', () => {
@@ -3255,103 +3269,25 @@
   window.visualViewport?.addEventListener('resize', updateOperationViewport);
   window.visualViewport?.addEventListener('scroll', updateOperationViewport);
 
-  function openQuickExpenseModal() {
-    const initialCategory = expenseCategoryList().some(([id]) => id === state.profile.lastExpenseCategory) ? state.profile.lastExpenseCategory : 'groceries';
-    openModal('Быстрый расход', `
-      <div class="quick-expense-form">
-        <div class="quick-amount-wrap"><span>−</span><input id="quickExpenseAmount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="0"><b>₽</b></div>
-        <div class="quick-amounts"><button type="button" data-add-amount="100">+100</button><button type="button" data-add-amount="500">+500</button><button type="button" data-add-amount="1000">+1 000</button></div>
-        <input type="hidden" name="category" id="quickExpenseCategory" value="${escapeHtml(initialCategory)}">
-        <div class="field"><label>Категория</label><div id="quickCategoryArea">${quickExpenseCategoryMarkup(initialCategory)}</div></div>
-        <div class="form-grid">
-          <div class="field"><label>Счёт</label><select name="accountId">${accountOptions(state.profile.lastExpenseAccountId || '')}</select></div>
-          <div class="field"><label>Дата</label><input name="date" type="date" value="${todayISO()}"></div>
-        </div>
-        <div class="field"><label>Комментарий <small>необязательно</small></label><input name="title" placeholder="Например, кредит или такси"></div>
-        <button class="quick-more-actions" type="button" id="openOtherActions">Доход, задача или проект</button>
-      </div>
-    `, form => {
-      const data = Object.fromEntries(new FormData(form));
-      const amount = Number(data.amount || 0);
-      if (amount <= 0) return false;
-      const category = expenseCategoryList().some(([id]) => id === data.category) ? data.category : 'other_expense';
-      const title = String(data.title || '').trim() || categoryLabel(category);
-      const transaction = { id: uid(), title, type: 'expense', amount, date: data.date || todayISO(), category, accountId: data.accountId || getDefaultAccount().id, notes: '', necessity: 'unknown', scope: 'personal', projectId: '', createdAt: new Date().toISOString() };
-      if (!confirmTransactionNotDuplicate(transaction)) return false;
-      state.transactions.push(transaction);
-      applyTransactionToAccount(transaction, 1);
-      state.profile.lastExpenseCategory = category;
-      state.profile.lastExpenseAccountId = transaction.accountId;
-      return true;
-    }, { submitText: 'Сохранить расход' });
-
-    const bindCategoryArea = () => {
-      const area = $('#quickCategoryArea');
-      if (!area) return;
-      $$('[data-expense-category]', area).forEach(button => button.addEventListener('click', () => {
-        $$('[data-expense-category]', area).forEach(item => item.classList.remove('active'));
-        button.classList.add('active');
-        $('#quickExpenseCategory').value = button.dataset.expenseCategory;
-      }));
-      $('#toggleCustomCategory')?.addEventListener('click', () => {
-        const editor = $('#customCategoryEditor');
-        editor.hidden = !editor.hidden;
-        if (!editor.hidden) setTimeout(() => $('#customCategoryName')?.focus(), 20);
-      });
-      $('#toggleCustomCategoryList')?.addEventListener('click', () => {
-        const list = $('#customCategoryList');
-        list.hidden = !list.hidden;
-      });
-      $('#saveCustomCategory')?.addEventListener('click', () => {
-        try {
-          const categoryId = createCustomExpenseCategory($('#customCategoryName')?.value, '');
-          $('#quickExpenseCategory').value = categoryId;
-          area.innerHTML = quickExpenseCategoryMarkup(categoryId);
-          bindCategoryArea();
-          toast(`Категория «${categoryLabel(categoryId)}» добавлена`);
-        } catch (error) {
-          alert(error.message || 'Не удалось добавить категорию.');
-        }
-      });
-      $$('[data-delete-custom-category]', area).forEach(button => button.addEventListener('click', () => {
-        if (!deleteCustomExpenseCategory(button.dataset.deleteCustomCategory)) return;
-        const selected = $('#quickExpenseCategory').value === button.dataset.deleteCustomCategory ? 'other_expense' : $('#quickExpenseCategory').value;
-        $('#quickExpenseCategory').value = selected;
-        area.innerHTML = quickExpenseCategoryMarkup(selected);
-        bindCategoryArea();
-        toast('Категория удалена');
-      }));
-    };
-
-    bindCategoryArea();
-    $$('[data-add-amount]', modalBody).forEach(button => button.addEventListener('click', () => {
-      const input = $('#quickExpenseAmount');
-      input.value = Number(input.value || 0) + Number(button.dataset.addAmount || 0);
-    }));
-    $('#openOtherActions')?.addEventListener('click', () => { closeModal(); openOtherActionsMenu(); });
-  }
-
-  function openOtherActionsMenu(includeFinance = true, includeTask = true) {
+  function openOtherActionsMenu(includeFinance, includeTask) {
+    const actions = [
+      ...(includeFinance ? [['income','plus','Доход'], ['expense','minus','Расход'], ['transfer','transfer','Перевод']] : []),
+      ...(includeTask ? [['task','check','Задача']] : []),
+      ['project','layers','Проект'], ['note','note','Заметка'], ['focus','target','Фокус дня'], ['weight','health','Вес']
+    ];
     openModal('Добавить', `
-      <div class="quick-sheet vnext-quick-sheet premium-quick-sheet">
-        ${includeFinance ? `<button type="button" class="primary-action" data-quick="expense"><span>−</span><b>Расход</b><small>Внести за несколько секунд</small><i>›</i></button>
-        <button type="button" data-quick="income"><span>＋</span><b>Доход</b><small>Зарплата, клиент или проект</small><i>›</i></button>` : ''}
-        ${includeTask ? `<button type="button" data-quick="task"><span>✓</span><b>Задача</b><small>Добавить конкретное действие</small><i>›</i></button>` : ''}
-        <button type="button" data-quick="project"><span>▣</span><b>Проект</b><small>Клиент или собственный проект</small><i>›</i></button>
-        <button type="button" data-quick="note"><span>✦</span><b>Заметка</b><small>Мысль, идея или наблюдение</small><i>›</i></button>
-        <button type="button" data-quick="focus"><span>◎</span><b>Фокус дня</b><small>Главное действие на сегодня</small><i>›</i></button>
-        <button type="button" data-quick="weight"><span>◉</span><b>Вес</b><small>Записать текущий вес</small><i>›</i></button>
+      <div class="ios-add-menu">
+        ${actions.map(([id, icon, label]) => `<button type="button" data-quick="${id}">
+          <span class="ios-icon-tile ${id === 'expense' ? 'ios-negative' : ''}">${uiIcon(icon)}</span>
+          <span>${label}</span>${uiIcon('arrow')}
+        </button>`).join('')}
       </div>`, null, { hideActions: true, dialogClass: 'quick-add-dialog' });
+    const handlers = { task: openTaskModal, project: openProjectModal, note: openKnowledgeNoteModal, focus: openFocusModule, weight: openBodyLogModal };
     $$('[data-quick]', modalBody).forEach(button => button.addEventListener('click', () => {
       const action = button.dataset.quick;
       closeModal();
-      if (action === 'income') openHomeOperation('income');
-      if (action === 'expense') openQuickExpenseModal();
-      if (action === 'task') openTaskModal();
-      if (action === 'project') openProjectModal();
-      if (action === 'note') openKnowledgeNoteModal();
-      if (action === 'focus') openFocusModule();
-      if (action === 'weight') openBodyLogModal();
+      if (Object.hasOwn(handlers, action)) handlers[action]();
+      else openHomeOperation(action);
     }));
   }
 
@@ -4817,11 +4753,7 @@ ${JSON.stringify(state, null, 2)}
         checkTaskReminders();
       } catch (error) { console.error(error); }
     });
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (sessionStorage.getItem('alexander_os_sw_reloaded')) return;
-      sessionStorage.setItem('alexander_os_sw_reloaded', '1');
-      window.location.reload();
-    });
+
   }
   setInterval(checkTaskReminders, 60000);
   setInterval(() => {
@@ -4844,16 +4776,10 @@ ${JSON.stringify(state, null, 2)}
 
 
   function hideStartupSplash() {
-    window.__AOS_APP_READY = true;
     const splash = document.getElementById('appSplash');
     if (!splash) return;
-    const startedAt = Number(window.__AOS_SPLASH_STARTED_AT || Date.now());
-    const minVisibleMs = 640;
-    const delay = Math.max(80, minVisibleMs - (Date.now() - startedAt));
-    window.setTimeout(() => {
-      splash.classList.add('splash-hidden');
-      window.setTimeout(() => splash.remove(), 420);
-    }, delay);
+    splash.classList.add('splash-hidden');
+    window.setTimeout(() => splash.remove(), 250);
   }
 
   saveState({ history: false, snapshot: false });

@@ -1,28 +1,28 @@
-const CACHE = 'alexander-os-v2-1-13-review';
+const CACHE = 'alexander-os-v2-1-14-review';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=2.1.13-review',
+  './styles.css?v=2.1.14-review',
   './styles-v15.css?v=15.8.0',
   './finance-v151.css?v=15.8.0',
   './features-v152.css?v=15.8.0',
   './senyaav-ai-v157.css?v=15.8.0',
   './motion-v155.css?v=15.8.0',
-  './senyaav-ai-v157.js?v=2.1.13-review',
-  './app.js?v=2.1.13-review',
+  './senyaav-ai-v157.js?v=2.1.14-review',
+  './app.js?v=2.1.14-review',
   './brand-theme.css?v=15.8.0-home2',
-  './iphone-interface.css?v=2.1.13-review',
-  './brand-sheets.js?v=2.1.13-review',
+  './iphone-interface.css?v=2.1.14-review',
+  './brand-sheets.js?v=2.1.14-review',
   './assets/home/imgA.svg',
   './assets/home/imgIconEye.svg',
   './assets/home/imgIconPlus.svg',
   './assets/home/imgIconSheets.svg',
   './tasks-weekly.css?v=15.8.0',
-  './runtime-v155.js?v=2.1.13-review',
-  './manifest.webmanifest?v=2.1',
-  './icon-180.png?v=2.1',
-  './icon-192.png?v=2.1',
-  './icon-512.png?v=2.1'
+  './runtime-v155.js?v=2.1.14-review',
+  './manifest.webmanifest?v=2.1.14',
+  './icon-180.png?v=2.1.14',
+  './icon-192.png?v=2.1.14',
+  './icon-512.png?v=2.1.14'
 ];
 self.addEventListener('install', event => { event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS))); self.skipWaiting(); });
 self.addEventListener('activate', event => { event.waitUntil((async()=>{ const keys=await caches.keys(); await Promise.all(keys.filter(key=>key.startsWith('alexander-os-')&&key!==CACHE).map(key=>caches.delete(key))); await self.clients.claim(); })()); });

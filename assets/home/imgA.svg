@@ -1,5 +1,9 @@
-<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="&#208;&#151;&#208;&#189;&#208;&#176;&#208;&#186; A">
-<path id="Vector" d="M12 2L2 21H6.7L14.2 6.9L12 2ZM15.2 8.7L22 21H17.7L12.9 12.7L15.2 8.7ZM11.6 16.1H13.8L15.8 19.9H9.5L11.6 16.1Z" fill="#BCF76A"/>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <defs>
+    <linearGradient id="lime" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#E1FFA9"/>
+      <stop offset="1" stop-color="#98EA38"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#lime)" d="M12 2 2 21h4.8L14.4 6.6zM15.5 8.7l6.5 12.3h-4.8l-4.1-7.8zM11.6 16h1.9l2.1 4.1H9.4z"/>
 </svg>
