@@ -5,7 +5,6 @@
  */
 (() => {
   'use strict';
-  const VERSION = '2.1.1-review';
   const STATE_KEY = 'alexander_os_v1';
   const SETTINGS_KEY = 'aos_gsheets_sync_v1';
   const CHECKPOINT_KEY = 'aos_sheets_review_checkpoint_v1';
@@ -150,12 +149,26 @@
     if (!statusNode) return;
     statusNode.textContent = message;
     statusNode.dataset.kind = kind;
+    updateDialogActions();
   }
-  function fromInputs() {
+  function connectionInputs() {
     const clientId = $('aosGoogleClient').value.trim();
     const rawId = $('aosGoogleSheet').value.trim();
     const match = rawId.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
     const spreadsheetId = match ? match[1] : rawId;
+    return { clientId, spreadsheetId };
+  }
+  function updateDialogActions() {
+    const { clientId, spreadsheetId } = connectionInputs();
+    const sameTarget = clientId === cfg.clientId && spreadsheetId === cfg.spreadsheetId;
+    const connected = sameTarget && liveEnabled && accessToken && Date.now() < expiresAt;
+    $('aosSyncLogin').hidden = Boolean(connected);
+    $('aosSyncNow').hidden = !connected;
+    $('aosSyncNow').disabled = busy;
+    $('aosSyncDisconnect').hidden = !accessToken;
+  }
+  function fromInputs() {
+    const { clientId, spreadsheetId } = connectionInputs();
     if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)) throw new Error('Введи полный OAuth Client ID (оканчивается на .apps.googleusercontent.com).');
     if (!/^[a-zA-Z0-9_-]{15,200}$/.test(spreadsheetId)) throw new Error('Вставь ссылку на Google Таблицу или её ID.');
     const includePlan = $('aosIncludePlan').checked;
@@ -314,6 +327,7 @@
       status((needsLogin ? 'Нажми «Войти через Google». ' : '') + 'Запись не подтверждена. ' + error.message, 'error');
     } finally {
       busy = false;
+      if (statusNode) updateDialogActions();
       if (syncAgain) { syncAgain = false; queueSync(); }
     }
   }
@@ -341,6 +355,9 @@
     $('aosGoogleClient').value = cfg.clientId || '';
     $('aosGoogleSheet').value = cfg.spreadsheetId || '';
     $('aosIncludePlan').checked = !!cfg.includePlan;
+    $('aosSyncSettings').open = !cfg.clientId || !cfg.spreadsheetId;
+    $('aosSyncTools').open = false;
+    updateDialogActions();
     if (!dialog.open) dialog.showModal();
     if (busy) return;
     const details = window.AlexanderSheetsStatus();
@@ -354,38 +371,61 @@
     } else if (details.connected) {
       if (statusNode.dataset.kind !== 'error') status('Доступ получен. Подтверждения записи пока нет.');
     } else {
-      status('Укажи OAuth Client ID и тестовую таблицу, затем нажми «Войти через Google».');
+      status('Укажи параметры таблицы для подключения.');
     }
   }
   function setup() {
     if (!$('aosSheetTrigger'))return;
-    dialog=document.createElement('dialog'); dialog.className='aos-sync-dialog';dialog.id='aosSyncDialog';
-    dialog.innerHTML=`<div class="aos-sync-panel"><header class="aos-sync-head"><div><h2>Google Таблицы</h2><small>Sync Rescue ${VERSION}</small><p>Доходы, расходы, переводы, обязательства и балансы всех счетов. Автоотправка при сохранении. План включается отдельно.</p></div><button id="aosSyncClose" type="button" aria-label="Закрыть">✕</button></header><label class="aos-sync-label">OAuth Client ID<input id="aosGoogleClient" type="text" inputmode="url" autocomplete="off" placeholder="…apps.googleusercontent.com"></label><label class="aos-sync-label">Ссылка на Google Таблицу<input id="aosGoogleSheet" type="text" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…"></label><label><input id="aosIncludePlan" type="checkbox"> Синхронизировать задачи, проекты и цели</label><div class="aos-sync-actions"><button type="button" id="aosSyncLogin">Войти через Google</button><button type="button" id="aosSyncNow">Обновить сейчас</button><button type="button" id="aosSyncCSV">Скачать CSV</button><button type="button" id="aosSyncDisconnect">Отключить</button></div><div class="aos-sync-state" id="aosSyncStatus" role="status" aria-live="polite"></div><p class="aos-sync-note">После входа в Google изменения передаются автоматически. Каждый час при открытом приложении проверяем Google Таблицу, а при возвращении в приложение проверяем пропущенные изменения. Веб-версия Google требует повторного нажатия «Войти» после завершения сессии или истечения доступа. Закрывать приложение можно: записи остаются в локальном хранилище. Сохранение не заменяет резервную копию. При закрытом iPhone фоновая отправка не работает.</p></div>`;
-    document.body.append(dialog);statusNode=$('aosSyncStatus');
-    const style=document.createElement('style');style.id='aosSyncRescueStyle';style.textContent=`
-      .aos-sync-dialog{box-sizing:border-box;width:min(92vw,540px);max-width:540px;max-height:min(85dvh,790px);overflow-y:auto;overscroll-behavior:contain;border:1px solid #333;border-radius:24px;background:#111414;color:#f5f7f5;padding:0;box-shadow:0 24px 90px #0009;}
-      .aos-sync-dialog::backdrop{background:#000b;}
-      .aos-sync-dialog *, .aos-sync-dialog *::before{box-sizing:border-box;}
-      .aos-sync-dialog .aos-sync-panel{padding:22px;display:grid;gap:16px;min-width:0;}
-      .aos-sync-dialog .aos-sync-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
-      .aos-sync-dialog h2{font-size:23px;margin:0;color:#fff;}
-      .aos-sync-dialog .aos-sync-head p{color:#abb2ae;font-size:13px;line-height:1.45;margin:6px 0 0;}
-      .aos-sync-dialog .aos-sync-head small{font-size:11px;color:#B9FD50;}
-      .aos-sync-dialog #aosSyncClose{flex-shrink:0;width:42px;height:42px;border-radius:12px;background:#222;color:#fff;border:1px solid #444;}
-      .aos-sync-dialog .aos-sync-label{display:grid;gap:7px;font-size:13px;color:#c9d0cc;min-width:0;}
-      .aos-sync-dialog input:not([type=checkbox]){display:block;width:100%;min-width:0;max-width:100%;padding:14px;border:1px solid #404747;border-radius:12px;background:#1b2220;color:#fff;font:400 16px/1.3 system-ui;}
-      .aos-sync-dialog .aos-sync-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;}
-      .aos-sync-dialog .aos-sync-actions button{min-width:0;min-height:44px;padding:10px 8px;white-space:normal;word-break:normal;border:0;border-radius:10px;font:700 13px/1.25 system-ui;background:#B9FD50;color:#111;}
-      .aos-sync-dialog .aos-sync-actions button:nth-child(n+3){background:#26312b;color:#d8eddf;border:1px solid #45564b;}
-      .aos-sync-dialog .aos-sync-state{padding:12px;border-radius:12px;font-size:13px;line-height:1.5;background:#1b2820;color:#e2f1e6;overflow-wrap:anywhere;}
-      .aos-sync-dialog .aos-sync-state[data-kind="error"]{background:#361c1c;color:#ffb2b2;}
-      .aos-sync-dialog .aos-sync-note{font-size:11px;line-height:1.6;color:#9ca9a2;margin:0;}
-      @media(max-width:380px){.aos-sync-dialog .aos-sync-panel{padding:16px;}.aos-sync-dialog .aos-sync-actions{grid-template-columns:1fr 1fr;}}
-    `;document.head.append(style);
+    dialog=document.createElement('dialog'); dialog.className='aos-sync-dialog';dialog.id='aosSyncDialog';dialog.setAttribute('aria-labelledby','aosSyncTitle');
+    dialog.innerHTML=`
+      <div class="aos-sync-panel">
+        <header class="aos-sync-head">
+          <h2 id="aosSyncTitle">Google Таблицы</h2>
+          <button id="aosSyncClose" type="button" aria-label="Закрыть">✕</button>
+        </header>
+        <div class="aos-sync-state" id="aosSyncStatus" role="status" aria-live="polite"></div>
+        <details id="aosSyncSettings" class="aos-sync-details">
+          <summary>Параметры подключения</summary>
+          <div class="aos-sync-fields">
+            <label class="aos-sync-label">OAuth Client ID
+              <input id="aosGoogleClient" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="…apps.googleusercontent.com">
+            </label>
+            <label class="aos-sync-label">Ссылка или ID таблицы
+              <input id="aosGoogleSheet" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…">
+            </label>
+            <label class="aos-sync-check"><input id="aosIncludePlan" type="checkbox">Синхронизировать задачи, проекты и цели</label>
+          </div>
+        </details>
+        <div class="aos-sync-primary">
+          <button type="button" class="ios-cta" id="aosSyncLogin">Войти через Google</button>
+          <button type="button" class="ios-cta" id="aosSyncNow" hidden>Обновить сейчас</button>
+        </div>
+        <details id="aosSyncTools" class="aos-sync-details">
+          <summary>Экспорт и управление</summary>
+          <div class="aos-sync-fields">
+            <button type="button" id="aosSyncCSV">Скачать CSV</button>
+            <button type="button" id="aosSyncDisconnect" hidden>Отключить Google</button>
+            <p>После входа данные обновляются автоматически, пока приложение открыто. Если доступ истечёт, понадобится повторный вход. Записи сохраняются на устройстве.</p>
+          </div>
+        </details>
+      </div>`;
+    document.body.append(dialog);
+    statusNode=$('aosSyncStatus');
+    for (const id of ['aosGoogleClient', 'aosGoogleSheet']) $(id).addEventListener('input', updateDialogActions);
     $('aosSheetTrigger').addEventListener('click',openDialog);
     $('aosSyncClose').addEventListener('click',()=>dialog.close());
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
-    $('aosIncludePlan').addEventListener('change', () => { try { fromInputs(); } catch (error) { status(error.message, 'error'); } });
+    $('aosIncludePlan').addEventListener('change', () => {
+      const { clientId, spreadsheetId } = connectionInputs();
+      if (!clientId || !spreadsheetId || clientId !== cfg.clientId || spreadsheetId !== cfg.spreadsheetId) return;
+      try {
+        fromInputs();
+        queueSync();
+      } catch (error) {
+        $('aosIncludePlan').checked = !!cfg.includePlan;
+        status(error.message, 'error');
+      }
+    });
     $('aosSyncLogin').addEventListener('click',async()=>{try{await login();}catch(e){status(e.message,'error');}});
     $('aosSyncNow').addEventListener('click',async()=>{try{fromInputs();if(!liveEnabled)throw new Error('Сначала войди через Google.');await sync(true);}catch(e){status(e.message,'error');}});
     $('aosSyncCSV').addEventListener('click',csv);

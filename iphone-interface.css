@@ -415,3 +415,70 @@ body[data-screen="growth"] .topbar {
 .ios-finance-row .item-actions { justify-content: flex-end; }
 .ios-finance-row .mini-btn { min-height: 36px; min-width: 36px; }
 .ios-finance-row.overdue { border-color: color-mix(in srgb, var(--ios-red) 60%, var(--ios-border)); }
+
+/* Google Sheets connection */
+#aosSyncDialog {
+  box-sizing: border-box;
+  width: min(calc(100% - 24px), 440px);
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ios-border) !important;
+  border-radius: 22px !important;
+  background: var(--ios-canvas) !important;
+  color: var(--ios-ink) !important;
+}
+#aosSyncDialog::backdrop { background: #000a; }
+#aosSyncDialog .aos-sync-panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--ios-surface) !important;
+}
+#aosSyncDialog .aos-sync-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: transparent !important;
+}
+#aosSyncDialog h2 { margin: 0; color: var(--ios-ink) !important; font-size: 21px; }
+#aosSyncDialog button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--ios-border);
+  border-radius: 12px;
+  background: var(--ios-control);
+  color: var(--ios-ink);
+  font: inherit;
+  font-weight: 650;
+}
+#aosSyncDialog #aosSyncClose { flex: 0 0 44px; padding: 0; }
+#aosSyncDialog .aos-sync-primary button { width: 100%; }
+#aosSyncDialog button[hidden] { display: none !important; }
+#aosSyncDialog button:disabled { opacity: .65; }
+#aosSyncDialog .aos-sync-state {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ios-inset);
+  color: var(--ios-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#aosSyncDialog .aos-sync-state[data-kind="success"] { color: var(--ios-positive); }
+#aosSyncDialog .aos-sync-state[data-kind="error"] { color: var(--ios-red); }
+#aosSyncDialog .aos-sync-details {
+  border: 1px solid var(--ios-border);
+  border-radius: 12px;
+  font-size: 14px;
+}
+#aosSyncDialog summary { min-height: 44px; padding: 12px; cursor: pointer; }
+#aosSyncDialog summary::marker { color: var(--ios-positive); }
+#aosSyncDialog .aos-sync-fields { display: grid; gap: 10px; padding: 0 12px 12px; }
+#aosSyncDialog :is(.aos-sync-label, .aos-sync-fields p) { color: var(--ios-muted); font-size: 13px; }
+#aosSyncDialog .aos-sync-fields p { margin: 0; line-height: 1.45; }
+#aosSyncDialog .aos-sync-label { display: grid; gap: 5px; min-width: 0; }
+#aosSyncDialog .aos-sync-label input { width: 100%; min-height: 44px; font-size: 16px; }
+#aosSyncDialog .aos-sync-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+#aosSyncDialog #aosIncludePlan { flex: 0 0 auto; accent-color: var(--ios-lime); }
