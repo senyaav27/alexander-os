@@ -31,6 +31,9 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const request=event.request; const url=new URL(request.url);
   if (request.mode === 'navigate') {
+    const home = new URL('./', self.registration.scope);
+    const index = new URL('./index.html', home);
+    if (url.origin !== home.origin || ![home.pathname, index.pathname].includes(url.pathname)) return;
     event.respondWith(fetch(request,{cache:'no-store'}).then(response=>{ const copy=response.clone(); caches.open(CACHE).then(cache=>cache.put('./index.html',copy)); return response; }).catch(()=>caches.match('./index.html')));
     return;
   }
