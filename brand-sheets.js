@@ -38,7 +38,8 @@
   let accessToken = '', expiresAt = 0, tokenClient = null, busy = false;
   let liveEnabled = false, lastSynced = '', lastVerifiedAt = restoredCheckpoint.sheetId === cfg.spreadsheetId ? restoredCheckpoint.verifiedAt || '' : '', debounceTimer = 0, dialog, statusNode;
   let inMemoryFinance = null, localPersisted = true, dataStorageWarning = '';
-  let needsLogin = false;
+  let needsLogin = false, lastRetainedRows = 0;
+  const retainedSummary = count => count ? ' Записей только в таблице: ' + count + '. Они сохранены в таблице.' : '';
   let syncAgain = false;
   // When app.js saves financial data, verify durable storage. On QuotaExceeded,
   // retry without old undo snapshots (history ONLY). Never delete live records.
@@ -286,6 +287,7 @@
       const syncedAt = new Date().toISOString();
       const checkpoint = read(CHECKPOINT_KEY);
       const previous = checkpoint.sheetId === cfg.spreadsheetId ? (checkpoint.tabs || {}) : {};
+      let retainedRows = 0;
       const updates = tabs.map((tab, index) => {
         const existing = normalizedRows(before[index]?.values || [], tab.headers.length);
         if (existing.length && JSON.stringify(existing[0]) !== JSON.stringify(tab.headers))
@@ -295,18 +297,24 @@
         if (ids.some(id => !id) || new Set(ids).size !== ids.length || oldIds.some(id => !id) || new Set(oldIds).size !== oldIds.length)
           throw new Error('В «' + tab.title + '» обнаружены пустые или повторяющиеся ID.');
         const localIds = new Set(ids);
-        if (oldIds.some(id => !localIds.has(id)))
+        const remoteOnly = existing.slice(1).filter(row => !localIds.has(safe(row[0]).trim()));
+        const retainRemote = tab.title === 'AOS_Операции';
+        if (remoteOnly.length && !retainRemote)
           throw new Error('В «' + tab.title + '» есть записи вне локальной копии. Синхронизация остановлена для защиты таблицы.');
         const values = [tab.headers, ...data[index].map(row => tab.title === 'AOS_Счета' ? [...row.slice(0, 7), syncedAt] : row)];
-        const incoming = comparisonRows(tab, existing);
+        const commonRows = rows => rows.length ? [rows[0], ...rows.slice(1).filter(row => localIds.has(safe(row[0]).trim()))] : rows;
+        const incoming = comparisonRows(tab, retainRemote ? commonRows(existing) : existing);
         const desired = comparisonRows(tab, values);
-        const verified = previous[tab.title];
+        const checkpointRows = previous[tab.title];
+        const verified = checkpointRows && retainRemote ? commonRows(checkpointRows) : checkpointRows;
         const rowKey = row => JSON.stringify(row);
         const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
         const desiredById = new Map(desired.slice(1).map(row => [row[0], rowKey(row)]));
         const safeFirstSync = !verified && incoming.slice(1).every(row => desiredById.get(row[0]) === rowKey(row));
         if (!safeFirstSync && !same(incoming, verified) && !same(incoming, desired))
           throw new Error('«' + tab.title + '» изменился вне приложения. Сверь данные в таблице перед повтором.');
+        retainedRows += remoteOnly.length;
+        values.push(...remoteOnly);
         return { range: quote(tab.title) + '!A1', majorDimension: 'ROWS', values };
       });
       status('Записываем данные в Google Таблицы…');
@@ -323,9 +331,10 @@
       try { localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ sheetId: cfg.spreadsheetId, verifiedAt: syncedAt, tabs: { ...previous, ...verifiedTabs } })); }
       catch { throw new Error('Запись прочитана, но устройство не сохранило контрольную копию.'); }
       lastSynced = fingerprint;
+      lastRetainedRows = retainedRows;
       lastVerifiedAt = syncedAt;
       const time = new Date(syncedAt).toLocaleString('ru-RU');
-      status('Запись проверена: ' + time + '. ' + (cfg.includePlan ? 'Финансы и план.' : 'Финансы.'), 'success');
+      status('Запись проверена: ' + time + '. ' + (cfg.includePlan ? 'Финансы и план.' : 'Финансы.') + retainedSummary(retainedRows), 'success');
     } catch (error) {
       lastSynced = '';
       if (/401|403|истёк/.test(error.message)) {
@@ -369,7 +378,7 @@
     if (!dialog.open) dialog.showModal();
     if (busy) return;
     const details = window.AlexanderSheetsStatus();
-    const last = details.verifiedAt ? ' Последняя проверенная запись: ' + new Date(details.verifiedAt).toLocaleString('ru-RU') + '.' : '';
+    const last = details.verifiedAt ? ' Последняя проверенная запись: ' + new Date(details.verifiedAt).toLocaleString('ru-RU') + '.' + retainedSummary(lastRetainedRows) : '';
     if (needsLogin || cfg.clientId && !details.connected) {
       status('Нажми «Войти через Google». Настройки уже сохранены.' + last);
     } else if (statusNode.dataset.kind === 'error') {

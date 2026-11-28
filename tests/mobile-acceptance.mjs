@@ -337,6 +337,13 @@ try {
   await shot('sheets-connected');
   sheets = await sheetRows();
   for (const rows of Object.values(sheets)) assert.equal(new Set(rows.slice(1).map(row=>row[0])).size,rows.length-1);
+  await js(`(() => { const remote=JSON.parse(sessionStorage.qaSheets);remote['AOS_Операции'].push(['remote-only','2026-10-12','Расход','Только в таблице',42,'groceries','Основной баланс','','','']);sessionStorage.qaSheets=JSON.stringify(remote); })()`);
+  for (let i = 0; i < 2; i++) {
+    await click('#aosSyncNow');
+    await wait("!document.querySelector('#aosSyncNow').disabled && document.querySelector('#aosSyncStatus').textContent.includes('Записей только в таблице: 1')");
+    assert.equal((await sheetRows())['AOS_Операции'].filter(row=>row[0] === 'remote-only').length, 1);
+    assert.equal((await state()).transactions.length, after.transactions.length);
+  }
   await js(`(() => { const remote=JSON.parse(sessionStorage.qaSheets);remote['AOS_Операции'][1][4]=991;sessionStorage.qaSheets=JSON.stringify(remote); })()`);
   await click('#aosSyncNow');
   await wait("document.querySelector('#aosSyncStatus').textContent.includes('вне приложения')");
