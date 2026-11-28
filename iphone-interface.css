@@ -251,3 +251,22 @@ body[data-screen="growth"] .goal-list > .card {
 .month-compare-card .details-body { padding: 12px 0 0; }
 #operationFields:not([hidden]) { display: grid; gap: 8px; margin-top: 12px; }
 #operationFieldsToggle[aria-expanded="true"] > .ios-icon:last-child { transform: rotate(90deg); }
+
+body[data-screen="finance"] .topbar {
+  background: var(--ios-canvas) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body[data-screen="finance"] .finance-tabs {
+  position: static;
+  margin-top: 0;
+}
+.finance-tool-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.finance-tool-list .ios-shortcut {
+  background: var(--ios-control);
+  box-shadow: none;
+}

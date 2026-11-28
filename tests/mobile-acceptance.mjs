@@ -354,9 +354,33 @@ try {
     assert.equal(await js("document.querySelector('#modal').open"), true, tab);
     await click('#modalClose');
   }
-  await click('#iosInvestments');
-  assert.equal(await getText('#modalTitle'), 'Инвестиции');
-  await click('#modalClose');
+  await click('[data-finance-tab=overview]');
+  assert.equal(await js("document.querySelectorAll('.ios-bars').length"), 1);
+  assert.equal(await js("!!document.querySelector('.finance-tool-grid, #aosPlanFact, .finance-support-section, .finance-capital-panel')"), false);
+  assert.equal(await js("getComputedStyle(document.querySelector('.finance-tabs')).position"), 'static');
+  await js('window.scrollTo(0, document.documentElement.scrollHeight)');
+  await waitTime(160);
+  assert.equal(await js("document.querySelector('#floatingAdd').getAttribute('aria-hidden')"), 'true');
+  assert.equal(await js("document.querySelector('.finance-tool-list').getBoundingClientRect().bottom <= document.querySelector('.bottom-nav').getBoundingClientRect().top"), true);
+  for (const [id, title] of [['openFinanceIncomeTarget','Цель по доходу'],['openFinanceCapital','Капитал'],['openMonthCompare','Сравнение периодов'],['openFinancialCalendar','Финансовый календарь'],['openRecurringRules','Регулярные операции'],['iosInvestments','Инвестиции']]) {
+    await click('#' + id);
+    assert.match(await getText('#modalTitle'), new RegExp(title));
+    if (id === 'openFinanceCapital') {
+      assert.match(await getText('.finance-capital-panel .kpi'), /90 507,31 ₽/);
+      assert.match(await getText('.finance-capital-panel'), /ноябрь 2026/);
+      assert.match(await getText('.finance-capital-panel'), /15 407,06 ₽/);
+    }
+    if (id === 'openMonthCompare') {
+      assert.match(await getText('#modalBody'), /Доходы минус расходы/);
+    }
+    if (id === 'openFinanceIncomeTarget') {
+      await js("const select = document.querySelector('#incomeReviewMonth'); select.value='2026-10';select.dispatchEvent(new Event('change',{bubbles:true}))");
+      assert.match(await getText('#modalBody'), /1 000 ₽/);
+    }
+    await click('#modalClose');
+  }
+  await js('window.scrollTo(0,0)');
+  await shot('finance-overview-clean');
   await click('.nav-item[data-screen=growth]');
   for (const [tab,selector] of [['wish','#iosAddLifeItem'],['dream','#iosAddLifeItem'],['goals','#addGoal']]) {
     await click('[data-goal-view=' + tab + ']');
