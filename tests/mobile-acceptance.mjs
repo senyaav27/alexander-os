@@ -477,6 +477,19 @@ try {
   for (const [id, title] of [['openFinanceIncomeTarget','Цель по доходу'],['openFinanceCapital','Капитал'],['openMonthCompare','Сравнение периодов'],['openFinancialCalendar','Финансовый календарь'],['openRecurringRules','Регулярные операции'],['iosInvestments','Инвестиции']]) {
     await click('#' + id);
     assert.match(await getText('#modalTitle'), new RegExp(title));
+    const sheet = await js(`(() => {
+      const modal = document.querySelector('#modal');
+      const body = document.querySelector('#modalBody');
+      return [modal.classList.contains('ios-finance-tool-dialog'), modal.getBoundingClientRect().height, body.scrollWidth, body.clientWidth];
+    })()`);
+    assert.equal(sheet[0], true, id);
+    assert.ok(sheet[2] <= sheet[3] + 1, id + ' horizontal overflow');
+    if (id === 'openFinanceIncomeTarget' || id === 'iosInvestments') assert.ok(sheet[1] < 430, id + ' unnecessarily tall sheet');
+    if (id === 'openFinancialCalendar') {
+      await click('[data-calendar-day="2026-11-28"]');
+      assert.match(await getText('#calendarDayDetails'), /500 ₽.*250 ₽/);
+    }
+    await shot('finance-tool-' + id);
     if (id === 'openFinanceCapital') {
       assert.match(await getText('.finance-capital-panel .kpi'), /90 507,31 ₽/);
       assert.match(await getText('.finance-capital-panel'), /ноябрь 2026/);

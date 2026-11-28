@@ -627,10 +627,10 @@
   function openRecurringRules() {
     ensureRecurringObligations();
     openModal('Регулярные операции', `
-      <div class="utility-intro"><b>План без смешивания с фактом</b><p>Каждое правило создаёт ожидаемый платёж или поступление. В доходы и расходы сумма попадёт только после подтверждения.</p></div>
+      <p class="ios-tool-note">Правила создают запланированные платежи и поступления. Суммы учитываются после подтверждения.</p>
       <button class="btn primary full" type="button" id="addRecurringRule">+ Добавить правило</button>
-      <div class="utility-list">${state.recurringRules.length ? state.recurringRules.map(recurringRuleItem).join('') : empty('Добавьте зарплату, подписку, кредит или оплату клиента.')}</div>
-    `, null, { hideActions: true });
+      <div class="utility-list">${state.recurringRules.length ? state.recurringRules.map(recurringRuleItem).join('') : '<p class="ios-tool-note">Регулярных правил пока нет.</p>'}</div>
+    `, null, { hideActions: true, dialogClass: 'ios-finance-tool-dialog' });
     $('#addRecurringRule')?.addEventListener('click', () => openRecurringRuleModal());
     $$('.edit-rule', modalBody).forEach(button => button.addEventListener('click', () => openRecurringRuleModal(state.recurringRules.find(item => item.id === button.dataset.id))));
     $$('.delete-rule', modalBody).forEach(button => button.addEventListener('click', () => {
@@ -676,19 +676,20 @@
     for (let day = 1; day <= end.getDate(); day += 1) {
       const iso = localISO(new Date(start.getFullYear(), start.getMonth(), day));
       const data = calendarDayData(iso);
-      cells.push(`<button type="button" class="calendar-cell ${iso === todayISO() ? 'today' : ''}" data-calendar-day="${iso}"><b>${day}</b><div>${data.income ? `<span class="cal-income">+${shortMoney(data.income)}</span>` : ''}${data.expense ? `<span class="cal-expense">−${shortMoney(data.expense)}</span>` : ''}${data.obligations.length ? `<i>${data.obligations.length}</i>` : ''}</div></button>`);
+      cells.push(`<button type="button" class="calendar-cell ${iso === todayISO() ? 'today' : ''}" data-calendar-day="${iso}" aria-label="${escapeHtml(longDateText(iso))}" aria-pressed="false"><b>${day}</b><div>${data.income ? `<span class="cal-income">+${shortMoney(data.income)}</span>` : ''}${data.expense ? `<span class="cal-expense">−${shortMoney(data.expense)}</span>` : ''}${data.obligations.length ? `<i>${data.obligations.length}</i>` : ''}</div></button>`);
     }
-    return `<div class="calendar-weekdays">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(day => `<span>${day}</span>`).join('')}</div><div class="finance-calendar">${cells.join('')}</div><div id="calendarDayDetails" class="calendar-day-details"><span>Нажми на день, чтобы увидеть детали.</span></div>`;
+    return `<div class="calendar-weekdays">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(day => `<span>${day}</span>`).join('')}</div><div class="finance-calendar">${cells.join('')}</div><div id="calendarDayDetails" class="calendar-day-details" aria-live="polite"><span>Нажми на день, чтобы увидеть детали.</span></div>`;
   }
 
   function openFinancialCalendar(key = financeSelectedMonth) {
     openModal('Финансовый календарь', `
-      <div class="field compact-month-field"><label>Месяц</label><input id="calendarMonth" type="month" value="${key}"></div>
+      <label class="field">Месяц<input id="calendarMonth" type="month" value="${escapeHtml(key)}"></label>
       <div id="calendarBody">${financialCalendarMarkup(key)}</div>
       <div class="calendar-legend"><span class="cal-income">Доход</span><span class="cal-expense">Расход</span><span class="cal-obligation">Платёж</span></div>
-    `, null, { hideActions: true });
+    `, null, { hideActions: true, dialogClass: 'ios-finance-tool-dialog' });
     const bind = () => {
       $$('.calendar-cell[data-calendar-day]', modalBody).forEach(button => button.addEventListener('click', () => {
+        $$('.calendar-cell[aria-pressed]', modalBody).forEach(cell => cell.setAttribute('aria-pressed', String(cell === button)));
         const iso = button.dataset.calendarDay;
         const data = calendarDayData(iso);
         const operations = state.transactions.filter(tx => tx.date === iso);
@@ -697,7 +698,7 @@
       }));
     };
     bind();
-    $('#calendarMonth')?.addEventListener('change', event => { const body = $('#calendarBody'); body.innerHTML = financialCalendarMarkup(event.target.value); bind(); });
+    $('#calendarMonth')?.addEventListener('change', event => { if (!event.target.value) return; const body = $('#calendarBody'); body.innerHTML = financialCalendarMarkup(event.target.value); bind(); });
   }
 
   function storageSizeBytes() {
@@ -1902,7 +1903,7 @@
             <span class="compare ${capitalChange === null ? 'neutral' : capitalChange >= 0 ? 'good' : 'bad'}">${capitalChange === null ? 'Нет базы' : `${capitalChange >= 0 ? '↑' : '↓'} ${Math.abs(capitalChange)}%`}</span>
           </div>
         </div>
-        <p>Оценка динамики по операциям, 6 месяцев</p>
+        <p class="ios-tool-note">Оценка динамики по операциям за 6 месяцев</p>
         ${heroSparkline(capitalSeries)}
         <div class="capital-breakdown"><span><small>Активы</small>${money(analytics.assets)}</span><span><small>Долги</small>${money(analytics.debt)}</span><span><small>Ликвидно</small>${money(analytics.liquid)}</span></div>
         <h3>${escapeHtml(monthName(analytics.selectedMonth))}</h3>
@@ -1923,7 +1924,7 @@
         <div class="metric-row goal-row"><span>Цель: ${money(state.profile.capitalTarget)}</span><strong>${progress}%</strong></div>
         <div class="progress"><span style="width:${progress}%"></span></div>
       </section>
-    `, null, { hideActions: true });
+    `, null, { hideActions: true, dialogClass: 'ios-finance-tool-dialog' });
   }
 
   function openFinanceIncomeTarget() {
@@ -1938,14 +1939,14 @@
         <div class="ios-split"><span>Цель дохода</span><strong>${number(plan)}</strong></div>
         <div class="ios-split"><span>Фактический доход</span><strong>${number(actual)}</strong></div>
         ${plan > 0 ? `<progress class="ios-progress" aria-label="Выполнение цели дохода" max="100" value="${Math.max(0, Math.min(100, actual / plan * 100))}"></progress>
-          <div class="ios-split"><span>Разница</span><strong>${number(actual - plan)}</strong></div>` : '<p>На этот месяц цель не задана.</p>'}
+          <div class="ios-split"><span>${actual < plan ? 'До цели' : actual > plan ? 'Сверх цели' : 'Цель достигнута'}</span><strong class="${actual < plan ? 'ios-negative' : 'ios-positive'}">${number(Math.abs(actual - plan))}</strong></div>` : '<p>На этот месяц цель не задана.</p>'}
       </section>`;
     };
     const renderMonth = key => {
       modalBody.innerHTML = markup(key);
       $('#incomeReviewMonth').addEventListener('change', event => { renderMonth(event.target.value); $('#incomeReviewMonth').focus(); });
     };
-    openModal('Цель по доходу', '', null, { hideActions: true });
+    openModal('Цель по доходу', '', null, { hideActions: true, dialogClass: 'ios-finance-tool-dialog' });
     renderMonth(initialMonth);
   }
 
@@ -1954,7 +1955,7 @@
     openModal('Инвестиции', `
       <section class="ios-panel"><h3>Счета для пополнения</h3>
         ${accounts.length ? `<ul class="ios-category-list">${accounts.map(account => `<li><span>${escapeHtml(account.name)}</span><strong>${dashboardMoney.format(account.balance)} ₽</strong></li>`).join('')}</ul>` : '<p>Инвестиционных счетов пока нет.</p>'}
-      </section><p>Стоимость брокерского портфеля здесь не отображается. Для неё нужен отдельный источник данных.</p>`, null, { hideActions: true });
+      </section><p class="ios-tool-note">Брокерский портфель учитывается отдельно. Здесь показаны суммы, отложенные на пополнение.</p>`, null, { hideActions: true, dialogClass: 'ios-finance-tool-dialog' });
   }
 
   function financeTabContent(tab, analytics) {
@@ -1976,7 +1977,7 @@
     return `<section class="ios-panel finance-tools-panel" aria-labelledby="financeToolsTitle">
       <h2 id="financeToolsTitle">Инструменты</h2>
       <div class="finance-tool-list">${shortcuts.map(([id, icon, label]) =>
-        `<button class="ios-shortcut" type="button" id="${id}">${uiIcon(icon)}<span>${label}</span>${uiIcon('arrow')}</button>`).join('')}</div>
+        `<button class="ios-shortcut" type="button" id="${id}"><span class="ios-icon-tile">${uiIcon(icon)}</span><span>${label}</span>${uiIcon('arrow')}</button>`).join('')}</div>
     </section>`;
   }
 
@@ -1992,19 +1993,19 @@
       return { key, label: categoryLabel(key), current, base, delta: current - base, percent: percentageChange(current, base) };
     }).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 8);
     return `<div class="compare-panel compact-compare">
-      <div class="compare-selects"><label>Текущий<select id="compareCurrent">${currentMonthOptions}</select></label><span>к</span><label>База<select id="compareBase">${baseMonthOptions}</select></label></div>
+      <div class="compare-selects"><label>Основной месяц<select id="compareCurrent">${currentMonthOptions}</select></label><span>к</span><label>Месяц сравнения<select id="compareBase">${baseMonthOptions}</select></label></div>
       <div class="comparison-grid">
         <div><small>Доход</small><strong>${money(currentMetrics.income)}</strong>${compareSentence('Доходы', currentMetrics.income, baseMetrics.income)}</div>
         <div><small>Расход</small><strong>${money(currentMetrics.expense)}</strong>${compareSentence('Расходы', currentMetrics.expense, baseMetrics.expense, true)}</div>
         <div><small>Зарплата</small><strong>${money(currentMetrics.salary)}</strong>${compareSentence('Зарплата', currentMetrics.salary, baseMetrics.salary)}</div>
         <div><small>Доходы минус расходы</small><strong>${money(currentMetrics.net)}</strong>${compareSentence('Разница доходов и расходов', currentMetrics.net, baseMetrics.net)}</div>
       </div>
-      ${categoryCompare.length ? `<div class="category-compare"><h3>Изменения по категориям</h3>${categoryCompare.map(row => `<div class="category-delta"><span>${escapeHtml(row.label)}<small>${money(row.base)} → ${money(row.current)}</small></span><b class="${row.delta <= 0 ? 'positive' : 'negative'}">${row.percent === null ? 'нет базы' : `${row.delta > 0 ? '+' : '−'}${Math.abs(row.percent)}%`}</b></div>`).join('')}</div>` : '<div class="item-meta">Нет расходов для сравнения категорий.</div>'}
+      ${categoryCompare.length ? `<div class="category-compare"><h3>Изменения по категориям</h3>${categoryCompare.map(row => `<div class="category-delta"><span>${escapeHtml(row.label)}<small>${money(row.base)} → ${money(row.current)}</small></span><b class="${row.percent === null ? 'ios-tool-note' : row.delta <= 0 ? 'positive' : 'negative'}">${row.percent === null ? 'нет базы' : `${row.delta > 0 ? '+' : '−'}${Math.abs(row.percent)}%`}</b></div>`).join('')}</div>` : '<div class="item-meta">Нет расходов для сравнения категорий.</div>'}
     </div>`;
   }
 
   function openMonthComparisonModal() {
-    openModal('Сравнение периодов', monthComparisonMarkup(), null, { hideActions: true });
+    openModal('Сравнение периодов', monthComparisonMarkup(), null, { hideActions: true, dialogClass: 'ios-finance-tool-dialog' });
     const bind = () => {
       const current = $('#compareCurrent');
       const base = $('#compareBase');
@@ -3306,7 +3307,7 @@
   }
 
   function openModal(title, body, action, options = {}) {
-    modal.classList.remove('quick-add-dialog', 'ios-operation-modal', 'ios-home-operation');
+    modal.classList.remove('quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-finance-tool-dialog');
     if (options.dialogClass) modal.classList.add(...options.dialogClass.split(' '));
     modalTitle.textContent = title;
     modalBody.innerHTML = body;
@@ -3325,7 +3326,7 @@
     }
     modalAction = null;
     modalForm.reset();
-    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog', 'ios-operation-modal', 'ios-home-operation');
+    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-finance-tool-dialog');
     if (modal.open) modal.close();
     unlockBodyForModal();
   }
