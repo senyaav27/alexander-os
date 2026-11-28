@@ -1428,14 +1428,8 @@
   function lifeMapLauncherMarkup() {
     const active = state.lifeMap.filter(item => item.status !== 'done' && item.type !== 'done').length;
     const completed = state.lifeMap.filter(item => item.status === 'done' || item.type === 'done').length;
-    return `<button class="card task-life-map-link" id="openLifeMapFromTasks" type="button" aria-label="Открыть Life Map">
-      <span class="task-life-map-icon" aria-hidden="true">🌍</span>
-      <span class="task-life-map-copy">
-        <small>Life Map</small>
-        <strong>Открыть карту жизни</strong>
-        <em>${active} активных · ${completed} выполнено</em>
-      </span>
-      <span class="task-life-map-arrow" aria-hidden="true">›</span>
+    return `<button class="ios-shortcut" id="openLifeMapFromTasks" type="button">
+      ${uiIcon('layers')}<span><b>Карта жизни</b><small>${active} активных · ${completed} выполнено</small></span>${uiIcon('arrow')}
     </button>`;
   }
 
@@ -1630,19 +1624,17 @@
 
   function renderTasks() {
     const today = todayISO();
-    const tomorrow = localISO(addDays(new Date(), 1));
     const normalizedSearch = taskFilter === 'plan' ? taskSearch.trim().toLowerCase() : '';
     const baseTasks = state.tasks.filter(task => !normalizedSearch || `${task.title} ${task.project} ${task.notes}`.toLowerCase().includes(normalizedSearch));
     const priorityOrder = { high: 0, medium: 1, low: 2 };
     const sorted = baseTasks.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.due || '9999').localeCompare(b.due || '9999') || (priorityOrder[a.priority] ?? 1) - (priorityOrder[b.priority] ?? 1));
     const todayTasks = sorted.filter(task => task.due === today && !['done', 'deferred'].includes(task.status));
     const overdueTasks = sorted.filter(task => task.due && task.due < today && !['done', 'deferred'].includes(task.status));
-    const tomorrowTasks = sorted.filter(task => task.due === tomorrow && task.status !== 'done');
     const planTasks = sorted.filter(task => task.status !== 'done');
     const completed = sorted.filter(task => task.status === 'done').slice(0, 8);
 
     const tabBar = `<section class="tabs task-view-tabs">
-      ${[['today','Обзор'],['plan','Задачи'],['notes','Заметки']].map(([key,label]) => `<button class="tab ${taskFilter === key ? 'active' : ''}" type="button" data-task-filter="${key}">${label}</button>`).join('')}
+      ${[['today','Обзор'],['plan','Задачи'],['week','Неделя'],['notes','Заметки']].map(([key,label]) => `<button class="tab ${taskFilter === key ? 'active' : ''}" type="button" data-task-filter="${key}">${label}</button>`).join('')}
       <button class="tab" type="button" data-go="projects">Проекты</button>
     </section>`;
 
@@ -1665,11 +1657,8 @@
           <div class="list compact-list">${todayTasks.length ? todayTasks.map(taskItem).join('') : empty('На сегодня задач нет.')}</div>
         </section>
         ${overdueTasks.length ? `<section class="ios-panel"><h2>Просрочено</h2><div class="list compact-list">${overdueTasks.map(taskItem).join('')}</div></section>` : ''}
-        ${planOverviewMarkup()}
-        <section class="section compact-section">
-          <div class="section-head"><h2>Завтра, ${dateText(tomorrow)}</h2><span class="badge">${tomorrowTasks.length}</span></div>
-          <div class="list compact-list">${tomorrowTasks.length ? tomorrowTasks.map(taskItem).join('') : empty('На завтра задач нет.')}</div>
-        </section>` : `
+        ${planOverviewMarkup()}` : taskFilter === 'week' ? `
+        <section class="ios-topic-section">${taskWeeklySummaryMarkup()}${taskDayFocusMarkup(today)}</section>` : `
         <section class="section compact-section">
           <div class="section-head"><h2>План</h2><span class="badge">${planTasks.length}</span></div>
           <div class="list compact-list">${planTasks.length ? planTasks.map(taskItem).join('') : empty('Активных задач нет.')}</div>
@@ -1678,11 +1667,7 @@
           <div class="section-head"><h2>Выполнено</h2><span class="badge">${completed.length}</span></div>
           <div class="list compact-list">${completed.length ? completed.map(taskItem).join('') : empty('Выполненных задач пока нет.')}</div>
         </section>`}
-      <section class="ios-topic-section" id="iosWeeklyPlan">${taskWeeklySummaryMarkup()}${taskFilter === 'today' ? taskDayFocusMarkup(today) : ''}</section>
-      <section class="task-ideas-link card" data-task-filter-jump="notes">
-        <div><small>Идеи и заметки</small><strong>${state.notes.length} записей в ${state.noteFolders.length} папках</strong></div><span>›</span>
-      </section>
-      ${lifeMapLauncherMarkup()}`;
+    `;
 
     bindCommon();
     bindTaskWeeklyActions();
@@ -1702,7 +1687,6 @@
       habits?.scrollIntoView({ block: 'start' });
     }));
     $$('[data-task-filter]').forEach(button => button.addEventListener('click', () => { taskFilter = button.dataset.taskFilter; renderTasks(); }));
-    $('[data-task-filter-jump]')?.addEventListener('click', () => { taskFilter = 'notes'; renderTasks(); });
     bindLifeMapLauncher();
     $('#taskSearch')?.addEventListener('input', event => { taskSearch = event.target.value; renderTasks(); $('#taskSearch')?.focus(); });
   }
@@ -1773,6 +1757,57 @@
 
   let financeOverviewPeriod = 'month';
 
+  function expenseTrendMarkup(bins, monthly) {
+    const maximum = Math.max(1, ...bins.map(bin => bin.value));
+    const points = bins.map((bin, index) => ({
+      ...bin,
+      x: bins.length === 1 ? 160 : 12 + 296 * index / (bins.length - 1),
+      y: 105 - Math.max(0, bin.value) * 88 / maximum,
+      amount: money(bin.value)
+    }));
+    const active = Math.max(0, points.findLastIndex(point => point.value !== 0));
+    const point = points[active];
+    const line = points.map(({x, y}) => x.toFixed(2) + ',' + y.toFixed(2)).join(' ');
+    return `<section class="ios-panel expense-trend" id="expenseTrend">
+      <div class="ios-panel-heading"><h2>${monthly ? 'Расходы по месяцам' : 'Расходы по дням'}</h2></div>
+      <div class="expense-trend-readout" aria-live="polite"><small data-trend-date>${point?.label || ''}</small><strong data-trend-amount>${point?.amount || '0 ₽'}</strong></div>
+      <svg class="expense-trend-chart" viewBox="0 0 320 114" aria-hidden="true">
+        <path class="expense-trend-grid" d="M12 17H308 M12 61H308 M12 105H308"/>
+        ${points.length > 1 ? `<polyline class="expense-trend-line" points="${line}"/>` : ''}
+        <line class="expense-trend-guide" x1="${point?.x || 160}" x2="${point?.x || 160}" y1="${point?.y || 105}" y2="105"/>
+        <circle class="expense-trend-point" cx="${point?.x || 160}" cy="${point?.y || 105}" r="5"/>
+      </svg>
+      ${points.length > 1 ? `<input class="expense-trend-slider" type="range" min="0" max="${points.length - 1}" value="${active}" aria-label="${monthly ? 'Месяц расходов' : 'Дата расходов'}" aria-valuetext="${point.label}: ${point.amount}"><div class="ios-split"><small>${points[0].label}</small><small>${points.at(-1).label}</small></div>` : ''}
+      <script type="application/json" class="expense-trend-data">${JSON.stringify(points)}</script>
+    </section>`;
+  }
+
+  function bindExpenseTrend() {
+    const chart = $('#expenseTrend');
+    const slider = chart?.querySelector('input');
+    if (!slider) return;
+    const points = JSON.parse(chart.querySelector('.expense-trend-data').textContent);
+    const dot = chart.querySelector('circle');
+    const guide = chart.querySelector('line');
+    const select = index => {
+      const {x, y, label, amount} = points[index];
+      slider.value = index;
+      slider.setAttribute('aria-valuetext', label + ': ' + amount);
+      chart.querySelector('[data-trend-date]').textContent = label;
+      chart.querySelector('[data-trend-amount]').textContent = amount;
+      dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+      guide.setAttribute('x1', x); guide.setAttribute('x2', x); guide.setAttribute('y1', y);
+    };
+    slider.addEventListener('input', () => select(Number(slider.value)));
+    chart.querySelector('svg').addEventListener('click', event => {
+      const svg = event.currentTarget;
+      const matrix = svg.getScreenCTM();
+      if (!matrix) return;
+      const {x} = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+      select(Math.max(0, Math.min(points.length - 1, Math.round((x - 12) / 296 * (points.length - 1)))));
+    });
+  }
+
   function financePeriodOverview(analytics) {
     const now = new Date();
     const { start, end } = monthRange(analytics.selectedMonth);
@@ -1807,7 +1842,6 @@
       const label = groupByMonth ? monthLabel(date) : dateText(localISO(date));
       bins.push({ label, value: byDate.get(groupByMonth ? monthKey(date) : localISO(date)) || 0 });
     }
-    const max = Math.max(1, ...bins.map(bin => bin.value));
     const limit = Number(state.profile.monthlyExpenseLimit) || 0;
     const percent = limit > 0 ? Math.round(analytics.monthExpense / limit * 1000) / 10 : 0;
     const remaining = limit - analytics.monthExpense;
@@ -1828,7 +1862,7 @@
         ${rows.length && expense > 0 ? `<div class="ios-stacked" aria-hidden="true">${rows.map(([, value], index) => `<i style="flex:${Math.max(0, value / expense)};background:${colors[index]}"></i>`).join('')}</div>
         <ul class="ios-category-list">${rows.map(([label, value], index) => `<li><i style="background:${colors[index]}"></i><span>${escapeHtml(label)}</span><strong>${fmt(value)}</strong><small>${numberText(value / expense * 100)}%</small></li>`).join('')}</ul>` : '<p>За этот период расходов нет.</p>'}
       </section>
-      <section class="ios-panel"><h2>${groupByMonth ? 'Расходы по месяцам' : 'Расходы по дням'}</h2><div class="ios-bars" aria-label="Динамика расходов">${bins.map(bin => `<span ${bin.value > 0 ? 'tabindex="0"' : ''} title="${bin.label}: ${fmt(bin.value)}" aria-label="${bin.label}: ${fmt(bin.value)}" style="--bar:${Math.max(0, bin.value / max) * 100}%"><i></i></span>`).join('')}</div><div class="ios-split"><small>${bins[0]?.label || ''}</small><small>${bins.length > 1 ? bins.at(-1).label : ''}</small></div></section>
+      ${expenseTrendMarkup(bins, groupByMonth)}
       <p class="ios-panel ios-notice">${uiIcon('transfer')}<span>Переводы между своими счетами учитываются отдельно от доходов и расходов.</span></p>`;
   }
 
@@ -1847,6 +1881,7 @@
     $$('[data-ios-finance-period]').forEach(button => button.addEventListener('click', () => { financeOverviewPeriod = button.dataset.iosFinancePeriod; renderFinance(); }));
 
     bindFinanceActions();
+    bindExpenseTrend();
   }
 
   function openFinanceCapital() {
@@ -3176,7 +3211,7 @@
       openHomeOperation(button.dataset.iosOperation);
     }));
     updateOperationViewport();
-    modalForm.elements.amount.focus({ preventScroll: true });
+    modalBody.querySelector('[data-ios-operation][aria-pressed=true]')?.focus({ preventScroll: true });
     captureOperationDraft();
   }
 
@@ -3314,6 +3349,7 @@
     modalTitle.textContent = title;
     modalBody.innerHTML = body;
     modalAction = action;
+    $('#modalClose').toggleAttribute('autofocus', modal.classList.contains('ios-home-operation'));
     modalActions.hidden = Boolean(options.hideActions);
     modalSubmit.textContent = options.submitText || 'Сохранить';
     if (!modal.open) { lockBodyForModal(); modal.showModal(); }
@@ -4661,7 +4697,7 @@ ${JSON.stringify(state, null, 2)}
   $('#globalAdd').addEventListener('click', handleGlobalAdd);
   $('#floatingAdd')?.addEventListener('click', handleGlobalAdd);
 
-  const floatingAddScreens = new Set(['tasks', 'projects', 'growth']);
+  const floatingAddScreens = new Set(['projects', 'growth']);
   let floatingVisible = false;
   let floatingFrame = 0;
   let floatingShowAt = Number.POSITIVE_INFINITY;

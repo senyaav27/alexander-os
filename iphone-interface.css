@@ -270,3 +270,16 @@ body[data-screen="finance"] .finance-tabs {
   background: var(--ios-control);
   box-shadow: none;
 }
+
+body[data-screen="tasks"] .topbar { background: var(--ios-canvas) !important; backdrop-filter: none !important; }
+body[data-screen="tasks"] .task-view-tabs button { min-width: 0; padding-inline: 4px !important; }
+.expense-trend { background: var(--ios-highlight); }
+.expense-trend-readout { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 14px; }
+.expense-trend-readout strong { color: var(--ios-positive) !important; font-size: clamp(19px, 5.4vw, 25px); font-variant-numeric: tabular-nums; }
+.expense-trend-chart { display: block; width: 100%; height: auto; margin-top: 8px; }
+.expense-trend-grid, .expense-trend-line, .expense-trend-guide { fill: none; vector-effect: non-scaling-stroke; }
+.expense-trend-grid { stroke: var(--ios-border); stroke-dasharray: 3 5; }
+.expense-trend-line { stroke: var(--ios-positive); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.expense-trend-guide { stroke: var(--ios-positive); opacity: .55; stroke-dasharray: 2 4; }
+.expense-trend-point { fill: var(--ios-positive); stroke: var(--ios-canvas); stroke-width: 2; }
+.expense-trend-slider { display: block; width: 100%; min-height: 32px; margin: 0; accent-color: var(--ios-positive); }
