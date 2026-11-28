@@ -303,3 +303,14 @@ body[data-screen="growth"] .topbar {
 .ios-goal-actions { justify-content: flex-end; gap: 0 10px; }
 .ios-goal-actions button { min-height: 44px; padding-inline: 3px; border: 0; background: transparent; color: var(--ios-muted); font-size: 13px; }
 .ios-goal-actions :is(.edit-goal, .edit-life, .mark-life-done) { color: var(--ios-positive); }
+
+.finance-balance-summary > small { display: block; margin-top: 10px; }
+.finance-balance-total { display: block; margin-top: 2px; color: var(--ios-ink) !important; font-size: clamp(27px, 8vw, 36px); line-height: 1.15; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.finance-balance-list { display: grid; margin: 10px 0 0; padding: 0; list-style: none; }
+.finance-balance-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 8px; padding-block: 8px; border-top: 1px solid var(--ios-border); }
+.finance-balance-list .ios-icon-tile { width: 31px; height: 31px; }
+.finance-balance-list .ios-icon { width: 17px; height: 17px; }
+.finance-balance-name { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.finance-balance-name b, .finance-balance-list li > strong { font-size: 14px; }
+.finance-balance-name small { font-size: 11px; }
+.finance-balance-list li > strong { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

@@ -1866,6 +1866,24 @@
       <p class="ios-panel ios-notice">${uiIcon('transfer')}<span>Переводы между своими счетами учитываются отдельно от доходов и расходов.</span></p>`;
   }
 
+  function financeBalancesMarkup(analytics) {
+    const accounts = [...state.accounts].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)));
+    return `<section class="ios-panel ios-highlight finance-balance-summary" aria-labelledby="financeBalanceTitle">
+      <h2 class="ios-heading-icon" id="financeBalanceTitle">${headingIcon('wallet', 'Все счета')}</h2>
+      <small>Общий остаток</small>
+      <strong class="finance-balance-total">${money(analytics.assets)}</strong>
+      <ul class="finance-balance-list">${accounts.map(account => {
+        const reserve = isCushionAccount(account);
+        const description = reserve ? 'Финансовая подушка' : account.isDefault ? 'Основной счёт' : accountTypeText(account.type);
+        return `<li>
+          <span class="ios-icon-tile">${uiIcon(reserve ? 'shield' : account.type === 'investment' ? 'trend' : 'wallet')}</span>
+          <span class="finance-balance-name"><b>${escapeHtml(account.name)}</b><small>${description}</small></span>
+          <strong>${money(account.balance)}</strong>
+        </li>`;
+      }).join('')}</ul>
+    </section>`;
+  }
+
   function renderFinance() {
     ensureRecurringObligations();
     const analytics = getFinanceAnalytics(financeSelectedMonth);
@@ -1873,7 +1891,7 @@
       <section class="tabs finance-tabs">
         ${[['overview', 'Обзор'], ['operations', 'Операции'], ['accounts', 'Счета'], ['obligations', 'Платежи']].map(([key, label]) => `<button class="tab ${financeTab === key ? 'active' : ''}" type="button" data-finance-tab="${key}">${label}</button>`).join('')}
       </section>
-      ${financeTab === 'overview' ? financePeriodOverview(analytics) : ''}
+      ${financeTab === 'overview' ? financeBalancesMarkup(analytics) + financePeriodOverview(analytics) : ''}
       <div id="financeTabContent">${financeTabContent(financeTab, analytics)}</div>
     `;
     bindCommon();
