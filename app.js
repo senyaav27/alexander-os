@@ -3241,13 +3241,28 @@
 
   window.AlexanderOSOperations = { open: openHomeOperation };
 
+  let operationViewportFrame = 0;
   function updateOperationViewport() {
-    if (!modal.classList.contains('ios-home-operation')) return;
+    if (!modal.open || !modal.classList.contains('ios-home-operation')) return;
     const viewport = window.visualViewport;
-    modal.style.setProperty('--operation-viewport', (viewport?.height || innerHeight) + 'px');
-    modal.style.setProperty('--operation-top', (viewport?.offsetTop || 0) + 'px');
+    const height = viewport?.height || innerHeight;
+    const offsetTop = viewport?.offsetTop || 0;
+    const bottom = Math.max(0, document.documentElement.clientHeight - height - offsetTop);
+    modal.style.setProperty('--operation-viewport', height + 'px');
+    modal.style.setProperty('--operation-bottom', bottom + 'px');
+    modal.classList.toggle('ios-operation-keyboard', bottom > 80 || innerHeight - height > 80);
+    cancelAnimationFrame(operationViewportFrame);
+    operationViewportFrame = requestAnimationFrame(() => {
+      const field = document.activeElement;
+      if (!modal.open || !modalBody.contains(field) || !field.matches('input, textarea, select')) return;
+      const bounds = modalBody.getBoundingClientRect();
+      const control = field.getBoundingClientRect();
+      if (control.bottom > bounds.bottom - 8) modalBody.scrollTop += control.bottom - bounds.bottom + 8;
+      else if (control.top < bounds.top + 8) modalBody.scrollTop += control.top - bounds.top - 8;
+    });
   }
 
+  modalBody.addEventListener('focusin', updateOperationViewport);
   modalBody.addEventListener('input', () => { if (modal.classList.contains('ios-home-operation')) captureOperationDraft(); });
   modalBody.addEventListener('change', () => { if (modal.classList.contains('ios-home-operation')) captureOperationDraft(); });
   window.visualViewport?.addEventListener('resize', updateOperationViewport);
@@ -3290,7 +3305,7 @@
   }
 
   function openModal(title, body, action, options = {}) {
-    modal.classList.remove('quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-finance-tool-dialog');
+    modal.classList.remove('quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-operation-keyboard', 'ios-finance-tool-dialog');
     if (options.dialogClass) modal.classList.add(...options.dialogClass.split(' '));
     modalTitle.textContent = title;
     modalBody.innerHTML = body;
@@ -3309,7 +3324,7 @@
     }
     modalAction = null;
     modalForm.reset();
-    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-finance-tool-dialog');
+    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-operation-keyboard', 'ios-finance-tool-dialog');
     if (modal.open) modal.close();
     unlockBodyForModal();
   }

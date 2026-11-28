@@ -227,6 +227,7 @@ try {
   assert.equal(await getText('#modalTitle'), 'Новая операция');
   assert.match(await getText('.ios-operation-categories'), /Продукты.*Транспорт.*Такси/);
   assert.equal(await js("document.querySelector('.ios-operation-context input').getBoundingClientRect().bottom <= document.querySelector('.ios-operation-context select').getBoundingClientRect().top"), true);
+  assert.equal(await js("new Set([...document.querySelectorAll('#modal .field input,#modal .field select,.expense-category-chip')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect().height)).size"), 1);
   await shot('operation-compact');
   await click('#modalClose');
   await click('[data-finance-tab=overview]');
@@ -451,6 +452,9 @@ try {
   await click('#homeQuickIncome');
   await send('Emulation.setDeviceMetricsOverride', { width: 402, height: 440, deviceScaleFactor: 3, mobile: true });
   await wait("document.querySelector('#modalSubmit').getBoundingClientRect().bottom <= visualViewport.height");
+  await js("document.querySelector('#modal [name=amount]').focus()");
+  await wait("document.querySelector('#modal [name=amount]').getBoundingClientRect().bottom <= document.querySelector('#modalBody').getBoundingClientRect().bottom");
+  await shot('operation-keyboard-viewport');
   await click('#modalCancel');
   assert.equal(await js("document.documentElement.scrollWidth <= innerWidth"), true);
   await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
