@@ -73,7 +73,8 @@
   const startOfMonth = (date = new Date()) => new Date(date.getFullYear(), date.getMonth(), 1);
   const endOfMonth = (date = new Date()) => new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
   const dateInRange = (iso, start, end) => { const date = parseISO(iso); return Boolean(date && date >= start && date <= end); };
-  const money = value => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Number(value || 0))} ₽`;
+  const rubleFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+  const money = value => `${rubleFormat.format(Number(value || 0))} ₽`;
   const numberText = value => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(Number(value || 0));
   const dateText = value => value ? new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(parseISO(value)) : 'Без срока';
   const longDateText = value => value ? new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(parseISO(value)) : 'Не указано';
@@ -847,6 +848,7 @@
     const isCurrentMonth = selectedKey === monthKey(now);
     const currentEnd = isCurrentMonth ? endOfToday(now) : monthEndRange;
     const weekStart = startOfWeek(now);
+    const todayEnd = endOfToday(now);
     const weekDayIndex = (now.getDay() || 7) - 1;
     const previousWeekStart = addDays(weekStart, -7);
     const previousWeekEnd = endOfToday(addDays(previousWeekStart, weekDayIndex));
@@ -862,11 +864,11 @@
     const cushion = getCushionBalance();
     const debt = sum(openObligations('debt').map(item => item.amount));
     const expected = sum(openObligations('expected').map(item => item.amount));
-    const upcomingPayments = sum(openObligations().filter(item => item.type !== 'expected' && item.dueDate && dateInRange(item.dueDate, now, addDays(now, 30))).map(item => item.amount));
+    const upcomingPayments = sum(openObligations().filter(item => item.type !== 'expected' && item.dueDate && dateInRange(item.dueDate, startOfDay(now), endOfToday(addDays(now, 30)))).map(item => item.amount));
     const capital = assets - debt;
     const liquidReserve = sum(getCushionAccounts().filter(account => account.type !== 'investment').map(account => account.balance));
     const freeBalance = liquid - liquidReserve - upcomingPayments;
-    const weekExpense = sumTransactions('expense', weekStart, currentEnd);
+    const weekExpense = sumTransactions('expense', weekStart, todayEnd);
     const previousWeekExpense = sumTransactions('expense', previousWeekStart, previousWeekEnd);
     const monthExpense = sumTransactions('expense', monthStart, currentEnd);
     const previousMonthExpense = sumTransactions('expense', previousMonthStart, previousMonthEnd);
@@ -874,7 +876,7 @@
     const previousMonthIncome = sumTransactions('income', previousMonthStart, previousMonthEnd);
     const monthSalary = sum(transactionsInRange('income', monthStart, currentEnd).filter(tx => tx.category === 'salary').map(tx => tx.amount));
     const previousMonthSalary = sum(transactionsInRange('income', previousMonthStart, previousMonthEnd).filter(tx => tx.category === 'salary').map(tx => tx.amount));
-    const todayExpense = sumTransactions('expense', startOfDay(now), currentEnd);
+    const todayExpense = sumTransactions('expense', startOfDay(now), todayEnd);
     const monthBalance = monthIncome - monthExpense;
     const savingsRate = monthIncome > 0 ? Math.round(monthBalance / monthIncome * 100) : 0;
     const optionalExpense = sum(transactionsInRange('expense', monthStart, currentEnd).filter(tx => tx.necessity === 'optional').map(tx => tx.amount));
@@ -895,7 +897,7 @@
       monthIncome, previousMonthIncome,
       monthSalary, previousMonthSalary,
       todayExpense, monthBalance, savingsRate, optionalExpense, categoryRows, projectedExpense, remainingLimit,
-      weekStart, weekEnd: currentEnd, monthStart, monthEnd: currentEnd, selectedMonth: selectedKey, isCurrentMonth
+      weekStart, weekEnd: todayEnd, monthStart, monthEnd: currentEnd, selectedMonth: selectedKey, isCurrentMonth
     };
   }
 
@@ -1041,7 +1043,9 @@
   }
 
   function monthMetrics(key) {
-    const { start, end } = monthRange(key);
+    const { start, end: monthEnd } = monthRange(key);
+    const now = new Date();
+    const end = key === monthKey(now) ? endOfToday(now) : monthEnd;
     const incomeRows = transactionsInRange('income', start, end);
     const expenseRows = transactionsInRange('expense', start, end);
     const income = sum(incomeRows.map(tx => tx.amount));
@@ -1168,7 +1172,7 @@
       const end = endOfMonth(date);
       const futureDelta = sum(state.transactions.filter(tx => {
         const txDate = parseISO(tx.date);
-        return txDate && txDate > end && txDate <= now;
+        return txDate && txDate > end && txDate <= endOfToday(now);
       }).map(tx => Number(tx.amount || 0) * (tx.type === 'income' ? 1 : -1)));
       return { label: monthLabel(date), capital: analytics.capital - futureDelta };
     });
@@ -1855,13 +1859,15 @@
     openModal('Капитал', `
       <section class="ios-panel finance-capital-panel">
         <div class="finance-hero-head">
-          <div><p class="eyebrow">Общий капитал</p><div class="kpi">${money(analytics.capital)}</div></div>
+          <div><p class="eyebrow">Общий капитал · сейчас</p><div class="kpi">${money(analytics.capital)}</div></div>
           <div class="finance-head-actions">
-            <span class="compare ${capitalChange === null ? 'neutral' : capitalChange >= 0 ? 'good' : 'bad'}">${capitalChange === null ? 'первая база' : `${capitalChange >= 0 ? '↑' : '↓'} ${Math.abs(capitalChange)}%`}</span>
+            <span class="compare ${capitalChange === null ? 'neutral' : capitalChange >= 0 ? 'good' : 'bad'}">${capitalChange === null ? 'Нет базы' : `${capitalChange >= 0 ? '↑' : '↓'} ${Math.abs(capitalChange)}%`}</span>
           </div>
         </div>
+        <p>Оценка динамики по операциям, 6 месяцев</p>
         ${heroSparkline(capitalSeries)}
         <div class="capital-breakdown"><span><small>Активы</small>${money(analytics.assets)}</span><span><small>Долги</small>${money(analytics.debt)}</span><span><small>Ликвидно</small>${money(analytics.liquid)}</span></div>
+        <h3>${escapeHtml(monthName(analytics.selectedMonth))}</h3>
         <div class="finance-master-grid">
           <div><small>Заработано за месяц</small><strong>${money(analytics.monthIncome)}</strong></div>
           <div><small>Зарплата</small><strong>${money(sources.salary)}</strong></div>
@@ -1953,7 +1959,7 @@
         <div><small>Доход</small><strong>${money(currentMetrics.income)}</strong>${compareSentence('Доходы', currentMetrics.income, baseMetrics.income)}</div>
         <div><small>Расход</small><strong>${money(currentMetrics.expense)}</strong>${compareSentence('Расходы', currentMetrics.expense, baseMetrics.expense, true)}</div>
         <div><small>Зарплата</small><strong>${money(currentMetrics.salary)}</strong>${compareSentence('Зарплата', currentMetrics.salary, baseMetrics.salary)}</div>
-        <div><small>Сбережено</small><strong>${money(currentMetrics.net)}</strong>${compareSentence('Сбережения', currentMetrics.net, baseMetrics.net)}</div>
+        <div><small>Доходы минус расходы</small><strong>${money(currentMetrics.net)}</strong>${compareSentence('Разница доходов и расходов', currentMetrics.net, baseMetrics.net)}</div>
       </div>
       ${categoryCompare.length ? `<div class="category-compare"><h3>Изменения по категориям</h3>${categoryCompare.map(row => `<div class="category-delta"><span>${escapeHtml(row.label)}<small>${money(row.base)} → ${money(row.current)}</small></span><b class="${row.delta <= 0 ? 'positive' : 'negative'}">${row.percent === null ? 'нет базы' : `${row.delta > 0 ? '+' : '−'}${Math.abs(row.percent)}%`}</b></div>`).join('')}</div>` : '<div class="item-meta">Нет расходов для сравнения категорий.</div>'}
     </div>`;

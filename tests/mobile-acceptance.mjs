@@ -365,6 +365,14 @@ try {
   for (const [id, title] of [['openFinanceIncomeTarget','Цель по доходу'],['openFinanceCapital','Капитал'],['openMonthCompare','Сравнение периодов'],['openFinancialCalendar','Финансовый календарь'],['openRecurringRules','Регулярные операции'],['iosInvestments','Инвестиции']]) {
     await click('#' + id);
     assert.match(await getText('#modalTitle'), new RegExp(title));
+    if (id === 'openFinanceCapital') {
+      assert.match(await getText('.finance-capital-panel .kpi'), /90 507,31 ₽/);
+      assert.match(await getText('.finance-capital-panel'), /ноябрь 2026/);
+      assert.match(await getText('.finance-capital-panel'), /15 407,06 ₽/);
+    }
+    if (id === 'openMonthCompare') {
+      assert.match(await getText('#modalBody'), /Доходы минус расходы/);
+    }
     if (id === 'openFinanceIncomeTarget') {
       await js("const select = document.querySelector('#incomeReviewMonth'); select.value='2026-10';select.dispatchEvent(new Event('change',{bubbles:true}))");
       assert.match(await getText('#modalBody'), /1 000 ₽/);
