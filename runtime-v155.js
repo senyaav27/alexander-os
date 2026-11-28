@@ -250,22 +250,6 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Finance plan/fact
-  // ---------------------------------------------------------------------------
-  let planFactMonth='';
-  const selectedFinanceMonth=()=>$('#financeMonthPicker')?.value||currentMonth();
-  const monthIncome=(state,key)=>sum((state?.transactions||[]).filter(tx=>tx.type==='income'&&String(tx.date||'').slice(0,7)===key).map(tx=>tx.amount));
-  const monthTarget=(state,key)=>{const specific=Number(state?.profile?.monthlyIncomeTargets?.[key]);return Number.isFinite(specific)&&specific>0?specific:Number(state?.profile?.monthlyIncomeTarget||0);};
-  function renderPlanFact(){
-    if(document.body.dataset.screen!=='finance'||!$('.finance-tool-grid'))return;const host=$('#financeTabContent');if(!host)return;
-    if(!planFactMonth)planFactMonth=selectedFinanceMonth();const state=loadState();if(!state)return;const key=planFactMonth,plan=monthTarget(state,key),fact=monthIncome(state,key),deviation=fact-plan,pct=plan>0?Math.round(fact/plan*100):0;
-    let card=$('#aosPlanFact');if(!card){card=document.createElement('section');card.id='aosPlanFact';card.className='card aos-plan-fact';host.prepend(card);}
-    const sig=[key,plan,fact].join('|');if(card.dataset.aosSig===sig)return;card.dataset.aosSig=sig;
-    card.innerHTML=`<div class="aos-pf-head"><div><h2>План / Факт</h2><p>Контроль цели дохода по месяцам</p></div><div class="aos-pf-month"><button type="button" data-pf-step="-1">‹</button><b>${esc(monthLabel(key))}</b><button type="button" data-pf-step="1">›</button></div></div><div class="aos-pf-grid"><div class="aos-pf-metric"><small>План</small><strong>${money(plan)}</strong></div><div class="aos-pf-metric"><small>Факт</small><strong>${money(fact)}</strong></div></div><div class="aos-pf-deviation"><span>Отклонение</span><b class="${deviation>=0?'good':'bad'}">${deviation>=0?'+':''}${money(deviation)}${plan>0?` · ${deviation>=0?'+':''}${Math.round(deviation/plan*100)}%`:''}</b></div><div class="aos-pf-track"><span style="width:${Math.max(0,Math.min(100,pct))}%"></span></div>`;
-    $$('[data-pf-step]',card).forEach(btn=>btn.addEventListener('click',()=>{planFactMonth=shiftMonth(planFactMonth,Number(btn.dataset.pfStep));card.dataset.aosSig='';renderPlanFact();}));
-  }
-
-  // ---------------------------------------------------------------------------
   // Projects funnel and analytics
   // ---------------------------------------------------------------------------
   function renderFunnel(){
@@ -378,7 +362,7 @@
   let enhanceQueued=false;
   function enhanceAll(){
     const brand=$('.brand-line span');if(brand&&brand.textContent!=='V15.5')brand.textContent='V15.5';
-    patchDashboard();patchSettings();renderPlanFact();renderFunnel();enhanceProjectCards();renderHealth();patchCategoryIcons();injectAccountControls();window.SENYAAVAI?.enhance?.();
+    patchDashboard();patchSettings();renderFunnel();enhanceProjectCards();renderHealth();patchCategoryIcons();injectAccountControls();window.SENYAAVAI?.enhance?.();
   }
   function scheduleEnhance(){
     if(enhanceQueued)return;
@@ -404,7 +388,6 @@
     const modalObserver=new MutationObserver(mutations=>{if(mutations.some(m=>m.addedNodes.length))scheduleEnhance();});
     modalObserver.observe(modalBody,{childList:true,subtree:false});
   }
-  document.addEventListener('change',e=>{if(e.target?.id==='financeMonthPicker'){planFactMonth=e.target.value;scheduleEnhance();}});
   window.addEventListener('pageshow',scheduleEnhance);
   bindSettingsReturnBehavior();
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',runInitialEnhance,{once:true});else runInitialEnhance();

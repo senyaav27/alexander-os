@@ -1831,21 +1831,29 @@
   function renderFinance() {
     ensureRecurringObligations();
     const analytics = getFinanceAnalytics(financeSelectedMonth);
-    const sources = incomeSourceTotals(analytics);
-    const progress = Math.max(0, Math.min(100, Math.round(analytics.capital / Math.max(1, state.profile.capitalTarget) * 100)));
-    const capitalSeries = estimatedCapitalSeries(6);
-    const previousCapital = capitalSeries.length > 1 ? Number(capitalSeries.at(-2)?.capital || 0) : 0;
-    const capitalChange = previousCapital ? percentageChange(analytics.capital, previousCapital) : null;
     app.innerHTML = `
       <section class="tabs finance-tabs">
         ${[['overview', 'Обзор'], ['operations', 'Операции'], ['accounts', 'Счета'], ['obligations', 'Платежи']].map(([key, label]) => `<button class="tab ${financeTab === key ? 'active' : ''}" type="button" data-finance-tab="${key}">${label}</button>`).join('')}
       </section>
       ${financeTab === 'overview' ? financePeriodOverview(analytics) : ''}
-      <div class="ios-module-links" aria-label="Разделы финансов">
-        <button class="ios-shortcut" id="iosInvestments" type="button">${uiIcon('trend')}<span>Инвестиции</span>${uiIcon('arrow')}</button>
-      </div>
       <div id="financeTabContent">${financeTabContent(financeTab, analytics)}</div>
-      ${financeTab === 'overview' ? `<section class="ios-panel finance-capital-panel">
+    `;
+    bindCommon();
+    $$('[data-finance-tab]').forEach(button => button.addEventListener('click', () => { financeTab = button.dataset.financeTab; renderFinance(); }));
+    $$('[data-ios-finance-period]').forEach(button => button.addEventListener('click', () => { financeOverviewPeriod = button.dataset.iosFinancePeriod; renderFinance(); }));
+
+    bindFinanceActions();
+  }
+
+  function openFinanceCapital() {
+    const analytics = getFinanceAnalytics(financeSelectedMonth);
+    const sources = incomeSourceTotals(analytics);
+    const progress = Math.max(0, Math.min(100, Math.round(analytics.capital / Math.max(1, state.profile.capitalTarget) * 100)));
+    const capitalSeries = estimatedCapitalSeries(6);
+    const previousCapital = capitalSeries.length > 1 ? Number(capitalSeries.at(-2)?.capital || 0) : 0;
+    const capitalChange = previousCapital ? percentageChange(analytics.capital, previousCapital) : null;
+    openModal('Капитал', `
+      <section class="ios-panel finance-capital-panel">
         <div class="finance-hero-head">
           <div><p class="eyebrow">Общий капитал</p><div class="kpi">${money(analytics.capital)}</div></div>
           <div class="finance-head-actions">
@@ -1870,13 +1878,31 @@
         </section>
         <div class="metric-row goal-row"><span>Цель: ${money(state.profile.capitalTarget)}</span><strong>${progress}%</strong></div>
         <div class="progress"><span style="width:${progress}%"></span></div>
-      </section>` : ''}
-    `;
-    bindCommon();
-    $$('[data-finance-tab]').forEach(button => button.addEventListener('click', () => { financeTab = button.dataset.financeTab; renderFinance(); }));
-    $$('[data-ios-finance-period]').forEach(button => button.addEventListener('click', () => { financeOverviewPeriod = button.dataset.iosFinancePeriod; renderFinance(); }));
-    $('#iosInvestments').addEventListener('click', openInvestmentOverview);
-    bindFinanceActions();
+      </section>
+    `, null, { hideActions: true });
+  }
+
+  function openFinanceIncomeTarget() {
+    const initialMonth = financeSelectedMonth || monthKey(new Date());
+    const markup = key => {
+      const plan = getIncomeTargetForMonth(key);
+      const actual = monthMetrics(key).income;
+      const number = value => dashboardMoney.format(value) + ' ₽';
+      return `<section class="ios-panel">
+        <label class="field">Месяц<select id="incomeReviewMonth">${monthsForSelect().map(month =>
+          `<option value="${month}" ${month === key ? 'selected' : ''}>${escapeHtml(monthName(month))}</option>`).join('')}</select></label>
+        <div class="ios-split"><span>Цель дохода</span><strong>${number(plan)}</strong></div>
+        <div class="ios-split"><span>Фактический доход</span><strong>${number(actual)}</strong></div>
+        ${plan > 0 ? `<progress class="ios-progress" aria-label="Выполнение цели дохода" max="100" value="${Math.max(0, Math.min(100, actual / plan * 100))}"></progress>
+          <div class="ios-split"><span>Разница</span><strong>${number(actual - plan)}</strong></div>` : '<p>На этот месяц цель не задана.</p>'}
+      </section>`;
+    };
+    const renderMonth = key => {
+      modalBody.innerHTML = markup(key);
+      $('#incomeReviewMonth').addEventListener('change', event => { renderMonth(event.target.value); $('#incomeReviewMonth').focus(); });
+    };
+    openModal('Цель по доходу', '', null, { hideActions: true });
+    renderMonth(initialMonth);
   }
 
   function openInvestmentOverview() {
@@ -1891,47 +1917,23 @@
     if (tab === 'operations') return renderFinanceOperations();
     if (tab === 'accounts') return renderFinanceAccounts(analytics);
     if (tab === 'obligations') return renderFinanceObligations(analytics);
-    return renderFinanceOverview(analytics);
+    return renderFinanceOverview();
   }
 
-  function renderFinanceOverview(analytics) {
-    const insights = getFinanceInsights(analytics);
-    const maxCategory = Math.max(1, ...analytics.categoryRows.map(row => row.amount));
-    const moneySeries = monthlyMoneySeries(6);
-    const recent = state.transactions.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id).localeCompare(String(a.id))).slice(0, 5);
-    return `
-      <section class="finance-tool-grid">
-        <button class="card finance-tool" type="button" id="openFinancialCalendar"><span>▦</span><div><b>Финансовый календарь</b><small>Доходы, расходы и платежи по дням</small></div><i>›</i></button>
-        <button class="card finance-tool" type="button" id="openRecurringRules"><span>↻</span><div><b>Регулярные операции</b><small>${state.recurringRules.length} правил · план без двойного учёта</small></div><i>›</i></button>
-      </section>
-      <section class="section finance-support-section">
-        <div class="section-head"><h2>Динамика</h2><span class="badge">6 месяцев</span></div>
-        <div class="card chart-card">${dualBarChart(moneySeries)}</div>
-      </section>
-      <section class="section finance-support-section">
-        <div class="section-head"><h2>Категории · ${escapeHtml(monthName(analytics.selectedMonth))}</h2></div>
-        <div class="card category-list">
-          ${analytics.categoryRows.length ? analytics.categoryRows.slice(0, 6).map(row => `
-            <div class="category-row">
-              <div class="metric-row"><span>${escapeHtml(row.label)}</span><strong>${money(row.amount)}</strong></div>
-              <div class="progress thin"><span style="width:${Math.round(row.amount / maxCategory * 100)}%"></span></div>
-            </div>`).join('') : '<div class="item-meta">Расходов за выбранный месяц пока нет.</div>'}
-        </div>
-      </section>
-      <section class="section finance-support-section">
-        <div class="section-head"><h2>Последние операции</h2></div>
-        <div class="list">${recent.length ? recent.map(transactionItem).join('') : empty('Добавьте первый доход или расход.')}</div>
-      </section>
-      <section class="section finance-support-section">
-        <section class="ios-panel month-compare-card">
-          <h2>Сравнение месяцев</h2>
-          <div class="details-body">${monthComparisonMarkup()}</div>
-        </section>
-      </section>
-      <section class="section finance-support-section">
-        <div class="section-head"><h2>Выводы</h2></div>
-        <div class="list">${insights.length ? insights.slice(0, 4).map(item => `<div class="insight ${item.cls}">${escapeHtml(item.text)}</div>`).join('') : '<div class="insight">Добавляй операции, и здесь появятся выводы.</div>'}</div>
-      </section>`;
+  function renderFinanceOverview() {
+    const shortcuts = [
+      ['openFinanceIncomeTarget', 'target', 'Цель по доходу'],
+      ['openFinanceCapital', 'wallet', 'Капитал'],
+      ['openMonthCompare', 'chart', 'Сравнение месяцев'],
+      ['openFinancialCalendar', 'calendar', 'Финансовый календарь'],
+      ['openRecurringRules', 'history', 'Регулярные операции'],
+      ['iosInvestments', 'trend', 'Инвестиции']
+    ];
+    return `<section class="ios-panel finance-tools-panel" aria-labelledby="financeToolsTitle">
+      <h2 id="financeToolsTitle">Инструменты</h2>
+      <div class="finance-tool-list">${shortcuts.map(([id, icon, label]) =>
+        `<button class="ios-shortcut" type="button" id="${id}">${uiIcon(icon)}<span>${label}</span>${uiIcon('arrow')}</button>`).join('')}</div>
+    </section>`;
   }
 
   function monthComparisonMarkup() {
@@ -2062,13 +2064,9 @@
 
   function bindFinanceActions() {
     $('#financeMonthPicker')?.addEventListener('change', event => { financeSelectedMonth = event.target.value || financeSelectedMonth; renderFinance(); });
-    $('.month-compare-card .details-body')?.addEventListener('change', event => {
-      if (event.target.id === 'compareCurrent') financeCompareCurrent = event.target.value;
-      else if (event.target.id === 'compareBase') financeCompareBase = event.target.value;
-      else return;
-      event.currentTarget.innerHTML = monthComparisonMarkup();
-      $('#' + event.target.id)?.focus();
-    });
+    $('#openFinanceIncomeTarget')?.addEventListener('click', openFinanceIncomeTarget);
+    $('#openFinanceCapital')?.addEventListener('click', openFinanceCapital);
+    $('#iosInvestments')?.addEventListener('click', openInvestmentOverview);
     $('#openMonthCompare')?.addEventListener('click', openMonthComparisonModal);
     $('#openFinancialCalendar')?.addEventListener('click', () => openFinancialCalendar(financeSelectedMonth));
     $('#openRecurringRules')?.addEventListener('click', openRecurringRules);
@@ -4657,7 +4655,7 @@ ${JSON.stringify(state, null, 2)}
   $('#globalAdd').addEventListener('click', handleGlobalAdd);
   $('#floatingAdd')?.addEventListener('click', handleGlobalAdd);
 
-  const floatingAddScreens = new Set(['finance', 'tasks', 'projects', 'growth']);
+  const floatingAddScreens = new Set(['tasks', 'projects', 'growth']);
   let floatingVisible = false;
   let floatingFrame = 0;
   let floatingShowAt = Number.POSITIVE_INFINITY;
