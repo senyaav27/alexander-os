@@ -556,3 +556,28 @@ body[data-screen="finance"] #financeTabContent { display: grid; gap: 12px; }
 .ios-operation-custom summary::marker { color: var(--ios-positive); }
 .ios-custom-category { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--ios-border); }
 #homeOperationError:empty { display: none; }
+
+.aos-transfer-history .ios-finance-list { list-style: none; margin: 0; padding: 0; }
+.aos-transfer-history .section-head { margin-bottom: 6px; }
+.aos-transfer-history .aos-transfer-row:last-child { padding-bottom: 0; }
+.aos-transfer-row .aos-transfer-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.aos-transfer-direction { color: var(--ios-muted); }
+.aos-transfer-row .amount-block { display: grid; justify-items: end; gap: 2px; }
+.aos-transfer-row .aos-reverse-transfer {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ios-muted);
+  font-size: 20px;
+}
+.aos-transfer-row .aos-reverse-transfer:focus-visible { outline: 2px solid var(--ios-positive); }

@@ -353,7 +353,39 @@
     const addButton=$('#addAccount');if(!addButton)return;if(!$('#aosTransferAccounts')){let actions=addButton.parentElement.querySelector('.aos-account-head-actions');if(!actions){actions=document.createElement('div');actions.className='aos-account-head-actions';addButton.before(actions);actions.append(addButton);}const transfer=document.createElement('button');transfer.type='button';transfer.id='aosTransferAccounts';transfer.className='link-btn aos-transfer-head-btn';transfer.textContent='Перевести';transfer.addEventListener('click',()=>openAccountFlow('','transfer'));actions.prepend(transfer);}
     $$('.edit-account[data-id]').forEach(edit=>{const actions=edit.closest('.item-actions');if(!actions||actions.querySelector('.aos-account-action'))return;const b=document.createElement('button');b.type='button';b.className='mini-btn aos-account-action';b.dataset.accountId=edit.dataset.id;b.setAttribute('aria-label','Операции со счётом');b.textContent='↔';b.addEventListener('click',()=>openAccountFlow(b.dataset.accountId,'transfer'));actions.prepend(b);});injectTransferHistory(addButton.closest('section'));
   }
-  function injectTransferHistory(accountsSection){if(!accountsSection||$('#aosTransferHistory'))return;const state=loadState(),transfers=state?.[TRANSFER_KEY]||[];if(!transfers.length)return;const section=document.createElement('section');section.id='aosTransferHistory';section.className='section aos-transfer-history';section.innerHTML=`<div class="section-head"><h2>Последние переводы</h2><span class="badge">${transfers.length}</span></div><div class="list ios-finance-list">${transfers.slice(0,6).map(t=>`<div class="ios-finance-row aos-transfer-row"><span class="ios-icon-tile" aria-hidden="true">↔</span><div class="item-main"><div class="item-title">${esc(t.fromName)} → ${esc(t.toName)}</div><div class="item-meta">${esc(t.date)}${t.note?` · ${esc(t.note)}`:''}</div></div><div class="amount-block"><strong>${money(t.amount)}</strong><div class="item-actions"><button type="button" class="mini-btn aos-reverse-transfer" data-transfer-id="${esc(t.id)}" aria-label="Отменить перевод">↶</button></div></div></div>`).join('')}</div>`;accountsSection.after(section);$$('.aos-reverse-transfer',section).forEach(b=>b.addEventListener('click',()=>reverseTransfer(b.dataset.transferId)));}
+  function injectTransferHistory(accountsSection) {
+    if (!accountsSection || $('#aosTransferHistory')) return;
+    const transfers = loadState()?.[TRANSFER_KEY] || [];
+    if (!transfers.length) return;
+    const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+    const section = document.createElement('section');
+    section.id = 'aosTransferHistory';
+    section.className = 'ios-panel ios-finance-register aos-transfer-history';
+    section.setAttribute('aria-labelledby', 'aosTransferHistoryTitle');
+    section.innerHTML = `
+      <div class="section-head"><h2 id="aosTransferHistoryTitle">Последние переводы</h2><span class="badge" aria-label="Всего переводов: ${transfers.length}">${transfers.length}</span></div>
+      <ul class="ios-finance-list">
+        ${transfers.slice(0, 6).map(transfer => {
+          const parsed = new Date(transfer.date + 'T12:00:00');
+          const date = Number.isNaN(parsed.getTime()) ? transfer.date : dateFormat.format(parsed);
+          return `<li class="ios-finance-row aos-transfer-row">
+            <span class="ios-icon-tile aos-transfer-icon" aria-hidden="true">${ICONS.repeat}</span>
+            <div class="item-main">
+              <div class="item-title">${esc(transfer.fromName)} <span class="aos-transfer-direction">→</span> ${esc(transfer.toName)}</div>
+              <div class="item-meta"><time datetime="${esc(transfer.date)}">${esc(date)}</time>${transfer.note ? ` · ${esc(transfer.note)}` : ''}</div>
+            </div>
+            <div class="amount-block">
+              <strong>${money(transfer.amount)}</strong>
+              <button type="button" class="mini-btn aos-reverse-transfer" data-transfer-id="${esc(transfer.id)}" aria-label="Отменить перевод" title="Отменить перевод"><span aria-hidden="true">↶</span></button>
+            </div>
+          </li>`;
+        }).join('')}
+      </ul>`;
+    accountsSection.after(section);
+    $$('.aos-reverse-transfer', section).forEach(button => {
+      button.addEventListener('click', () => reverseTransfer(button.dataset.transferId));
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // Enhancement scheduler - crucial: observe only top-level application renders.
