@@ -1,0 +1,57 @@
+/* Alexander OS. Shared surfaces and controls for the iPhone interface. */
+:root {
+  --ios-lime: #b7fb55;
+  --ios-lime-bright: #d2ff8d;
+  --ios-red: #ff898e;
+  --ios-blue: #b2d6ff;
+  --ios-muted: #aebdb1;
+  --ios-ink: #f3f8f1;
+  --ios-canvas: #060a08;
+  --ios-surface: linear-gradient(145deg, #18251b 0%, #101813 49%, #0d1510 100%);
+  --ios-highlight: radial-gradient(ellipse at 0 0, #293d20 0%, transparent 65%), linear-gradient(155deg, #18231b, #0c140e);
+  --ios-border: #2a392d;
+  --ios-control: #17211a;
+  --ios-inset: #0b120e;
+  --ios-lime-ink: #101907;
+  --ios-positive: #b7fb55;
+  --ios-nav-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ios-nav-button-height: 48px;
+  --ios-nav-bottom-padding: max(3px, var(--ios-nav-safe-bottom));
+  --ios-nav-height: calc(3px + var(--ios-nav-button-height) + var(--ios-nav-bottom-padding));
+}
+:root[data-theme="light"] {
+  --ios-red: #a9233c;
+  --ios-blue: #27517c;
+  --ios-muted: #4d5e50;
+  --ios-ink: #142218;
+  --ios-canvas: #f4f7f1;
+  --ios-surface: linear-gradient(145deg, #fbfff7 0%, #edf3e9 100%);
+  --ios-highlight: linear-gradient(145deg, #eef8e1, #e3eee0);
+  --ios-border: #c9d8c9;
+  --ios-control: #e6efe2;
+  --ios-inset: #dce9da;
+  --ios-positive: #356e15;
+}
+html, body {
+  background-color: var(--ios-canvas) !important;
+  overscroll-behavior-y: none;
+}
+.aos-ai-results .link-btn { min-height: 44px; }
+#aiResults { color: var(--ios-muted); font-size: 14px; overflow-wrap: anywhere; }
+.aos-ai-result { padding-block: 12px; border-top: 1px solid var(--ios-border); }
+.aos-ai-result small { color: var(--ios-muted); }
+.aos-ai-result p { margin: 6px 0 0; color: var(--ios-ink); }
+
+* { box-sizing:border-box; }
+html { color-scheme:dark; }
+body { margin:0 auto; max-width:520px; padding:calc(env(safe-area-inset-top) + 16px) 16px 24px; background:var(--ios-canvas); color:var(--ios-ink); font:16px/1.45 system-ui,sans-serif; }
+h1 { margin:0; font-size:24px; }
+h2 { margin:0; font-size:19px; }
+main { display:grid; gap:12px; }
+section { padding:14px; border:1px solid var(--ios-border); border-radius:17px; background:var(--ios-surface); }
+.ios-panel-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+label { display:grid; gap:6px; margin:10px 0; }
+input,button { font:inherit; min-height:44px; border-radius:10px; }
+input { width:100%; background:var(--ios-inset); color:var(--ios-ink); border:1px solid var(--ios-border); padding:8px; }
+button { background:var(--ios-lime); color:var(--ios-lime-ink); border:0; padding:8px 12px; }
+button:disabled { opacity:.55; }
