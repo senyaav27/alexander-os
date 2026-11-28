@@ -1866,24 +1866,6 @@
       <p class="ios-panel ios-notice">${uiIcon('transfer')}<span>Переводы между своими счетами учитываются отдельно от доходов и расходов.</span></p>`;
   }
 
-  function financeBalancesMarkup(analytics) {
-    const accounts = [...state.accounts].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)));
-    return `<section class="ios-panel ios-highlight finance-balance-summary" aria-labelledby="financeBalanceTitle">
-      <h2 class="ios-heading-icon" id="financeBalanceTitle">${headingIcon('wallet', 'Все счета')}</h2>
-      <small>Общий остаток</small>
-      <strong class="finance-balance-total">${money(analytics.assets)}</strong>
-      <ul class="finance-balance-list">${accounts.map(account => {
-        const reserve = isCushionAccount(account);
-        const description = reserve ? 'Финансовая подушка' : account.isDefault ? 'Основной счёт' : accountTypeText(account.type);
-        return `<li>
-          <span class="ios-icon-tile">${uiIcon(reserve ? 'shield' : account.type === 'investment' ? 'trend' : 'wallet')}</span>
-          <span class="finance-balance-name"><b>${escapeHtml(account.name)}</b><small>${description}</small></span>
-          <strong>${money(account.balance)}</strong>
-        </li>`;
-      }).join('')}</ul>
-    </section>`;
-  }
-
   function renderFinance() {
     ensureRecurringObligations();
     const analytics = getFinanceAnalytics(financeSelectedMonth);
@@ -1891,7 +1873,7 @@
       <section class="tabs finance-tabs">
         ${[['overview', 'Обзор'], ['operations', 'Операции'], ['accounts', 'Счета'], ['obligations', 'Платежи']].map(([key, label]) => `<button class="tab ${financeTab === key ? 'active' : ''}" type="button" data-finance-tab="${key}">${label}</button>`).join('')}
       </section>
-      ${financeTab === 'overview' ? financeBalancesMarkup(analytics) + financePeriodOverview(analytics) : ''}
+      ${financeTab === 'overview' ? financePeriodOverview(analytics) : ''}
       <div id="financeTabContent">${financeTabContent(financeTab, analytics)}</div>
     `;
     bindCommon();
@@ -2038,7 +2020,7 @@
         ${[['income','plus','Доход'],['expense','minus','Расход'],['transfer','transfer','Перевод']].map(([type,icon,label]) =>
           `<button class="ios-shortcut" type="button" data-add-transaction="${type}">${uiIcon(icon)}<span>${label}</span></button>`).join('')}
       </div>
-      <section class="section">
+      <section class="ios-panel ios-finance-register">
         <div class="section-head"><h2>История операций</h2><span class="badge">${ordered.length}</span></div>
         <div class="list ios-finance-list">${ordered.length ? ordered.map(transactionItem).join('') : empty('Добавьте первый доход или расход.')}</div>
       </section>`;
@@ -2047,13 +2029,14 @@
   function transactionItem(tx) {
     const account = state.accounts.find(item => item.id === tx.accountId);
     const project = state.projects.find(item => item.id === tx.projectId);
+    const category = categoryLabel(tx.category);
     const sign = tx.type === 'expense' ? '−' : '+';
     return `
       <div class="ios-finance-row">
         <span class="ios-icon-tile ${tx.type === 'expense' ? 'ios-negative' : ''}">${uiIcon(tx.type === 'expense' ? 'minus' : 'plus')}</span>
         <div class="item-main">
           <div class="item-title">${escapeHtml(tx.title)}</div>
-          <div class="item-meta">${escapeHtml(categoryLabel(tx.category))} · ${dateText(tx.date)}${account ? ` · ${escapeHtml(account.name)}` : ''}${project ? ` · ${escapeHtml(project.name)}` : ''}${tx.type === 'expense' ? ` · ${tx.necessity === 'required' ? 'обязательная' : tx.necessity === 'optional' ? 'необязательная' : 'характер не указан'}${tx.scope === 'work' ? ' · рабочая' : ''}` : ''}</div>
+          <div class="item-meta">${category !== tx.title ? escapeHtml(category) + ' · ' : ''}${dateText(tx.date)}${account ? ` · ${escapeHtml(account.name)}` : ''}${project ? ` · ${escapeHtml(project.name)}` : ''}${tx.type === 'expense' ? ` · ${tx.necessity === 'required' ? 'обязательная' : tx.necessity === 'optional' ? 'необязательная' : 'характер не указан'}${tx.scope === 'work' ? ' · рабочая' : ''}` : ''}</div>
           ${tx.notes ? `<div class="item-note">${escapeHtml(tx.notes)}</div>` : ''}
         </div>
         <div class="amount-block">
@@ -2067,39 +2050,38 @@
   }
 
   function renderFinanceAccounts(analytics) {
+    const accounts = [...state.accounts].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)));
     return `
-      <section class="ios-grid ios-finance-kpis">
-        <div class="ios-panel"><small>Все активы</small><strong>${money(analytics.assets)}</strong></div>
-        <div class="ios-panel"><small>Чистый капитал</small><strong>${money(analytics.capital)}</strong></div>
-      </section>
-      <section class="section">
-        <div class="section-head"><h2>Счета</h2><button class="link-btn" type="button" id="addAccount">Добавить</button></div>
-        <div class="list ios-finance-list">${state.accounts.length ? state.accounts.map(accountItem).join('') : empty('Добавьте карту, наличные или накопительный счёт.')}</div>
+      <section class="ios-panel ios-highlight finance-balance-summary" aria-labelledby="financeBalanceTitle">
+        <div class="section-head"><h2 class="ios-heading-icon" id="financeBalanceTitle">${headingIcon('wallet', 'Все счета')}</h2><button class="link-btn" type="button" id="addAccount">Добавить</button></div>
+        <small>Общий остаток</small>
+        <strong class="finance-balance-total">${money(analytics.assets)}</strong>
+        ${accounts.length ? `<ul class="finance-balance-list">${accounts.map(accountItem).join('')}</ul>` : empty('Добавьте карту, наличные или накопительный счёт.')}
       </section>`;
   }
 
   function accountItem(account) {
     const cushion = isCushionAccount(account);
-    return `<div class="ios-finance-row ${cushion ? 'cushion-account' : ''}">
+    return `<li class="ios-finance-row ${cushion ? 'cushion-account' : ''}">
       <span class="ios-icon-tile">${uiIcon(cushion ? 'shield' : account.type === 'investment' ? 'trend' : 'wallet')}</span>
-      <div class="item-main"><div class="item-title">${escapeHtml(account.name)}${account.isDefault ? ' <span class="badge">основной</span>' : ''}${cushion ? ' <span class="badge cushion-badge">подушка</span>' : ''}</div><div class="item-meta">${accountTypeText(account.type)}</div></div>
+      <div class="item-main"><div class="item-title">${escapeHtml(account.name)}</div><div class="item-meta">${[account.isDefault ? 'Основной счёт' : cushion ? 'Финансовая подушка' : null, accountTypeText(account.type)].filter(Boolean).join(' · ')}</div></div>
       <div class="amount-block"><strong>${money(account.balance)}</strong><div class="item-actions"><button class="mini-btn edit-account" type="button" aria-label="Изменить счёт" data-id="${account.id}">✎</button><button class="mini-btn delete-account" type="button" aria-label="Удалить счёт" data-id="${account.id}">×</button></div></div>
-    </div>`;
+    </li>`;
   }
 
   function renderFinanceObligations(analytics) {
     const open = state.obligations.filter(item => item.status === 'open').sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
     const closed = state.obligations.filter(item => item.status !== 'open').sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || '')).slice(0, 10);
     return `
-      <section class="ios-grid ios-finance-kpis">
-        <div class="ios-panel"><small>Ожидается</small><strong class="positive">${money(analytics.expected)}</strong></div>
-        <div class="ios-panel"><small>Открытые долги</small><strong class="negative">${money(analytics.debt)}</strong></div>
+      <section class="ios-panel ios-finance-register ios-grid ios-finance-kpis" aria-label="Сводка платежей">
+        <div><small>Ожидаемые поступления</small><strong class="positive">${money(analytics.expected)}</strong></div>
+        <div><small>Открытые долги</small><strong class="negative">${money(analytics.debt)}</strong></div>
       </section>
-      <section class="section">
+      <section class="ios-panel ios-finance-register">
         <div class="section-head"><h2>Открытые</h2><button class="link-btn" type="button" id="addObligation">Добавить</button></div>
-        <div class="list ios-finance-list">${open.length ? open.map(obligationItem).join('') : '<p class="ios-panel home-empty">Открытых платежей и поступлений нет.</p>'}</div>
+        <div class="list ios-finance-list">${open.length ? open.map(obligationItem).join('') : '<p class="home-empty">Открытых платежей и поступлений нет.</p>'}</div>
       </section>
-      ${closed.length ? `<section class="section"><div class="section-head"><h2>Закрытые</h2></div><div class="list ios-finance-list">${closed.map(obligationItem).join('')}</div></section>` : ''}`;
+      ${closed.length ? `<section class="ios-panel ios-finance-register"><div class="section-head"><h2>Закрытые</h2></div><div class="list ios-finance-list">${closed.map(obligationItem).join('')}</div></section>` : ''}`;
   }
 
   function obligationItem(item) {
@@ -2108,7 +2090,7 @@
       <span class="ios-icon-tile ${item.type === 'expected' ? '' : 'ios-negative'}">${uiIcon(item.type === 'expected' ? 'plus' : 'card')}</span>
       <div class="item-main">
         <div class="item-title">${escapeHtml(item.title)}</div>
-        <div class="item-meta">${obligationTypeText(item.type)} · ${dateText(item.dueDate)} · ${item.status === 'open' ? 'Открыто' : item.status === 'received' ? 'Получено' : 'Оплачено'}</div>
+        <div class="item-meta">${obligationTypeText(item.type)} · ${dateText(item.dueDate)}${item.status === 'received' ? ' · Получено' : item.status !== 'open' ? ' · Оплачено' : overdue ? ' · Просрочено' : ''}</div>
       </div>
       <div class="amount-block">
         <strong class="${item.type === 'expected' ? 'positive' : 'negative'}">${money(item.amount)}</strong>

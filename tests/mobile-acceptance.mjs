@@ -221,9 +221,7 @@ try {
   for (const [period, values] of Object.entries({day:['500 ₽','250 ₽'],week:['500 ₽','280 ₽'],month:['600 ₽','320 ₽'],year:['1 600 ₽','620 ₽']})) {
     await click('[data-ios-finance-period='+period+']');
     const actual = await js("Array.from(document.querySelectorAll('.ios-stat strong')).map(e=>e.textContent.replace(/\\s+/g,' '))");
-    assert.equal(await getText('.finance-balance-total'), '90 507,31 ₽');
-    assert.equal(await js("document.querySelectorAll('.finance-balance-list li').length"), initial.accounts.length);
-    assert.match(await getText('.finance-balance-list'), /Основной баланс.*15 507,31 ₽.*Подушка.*75 000 ₽/);
+    assert.equal(await js("document.querySelectorAll('.finance-balance-summary').length"), 0);
     assert.deepEqual(actual, values, period);
     assert.match(await getText('.ios-panel-heading h2'), /Месячный бюджет/);
   }
@@ -420,7 +418,10 @@ try {
     await click('#modalClose');
   }
   await js('window.scrollTo(0,0)');
+  await click('[data-finance-tab=accounts]');
   await shot('finance-all-balances');
+  assert.equal(await js("document.querySelectorAll('.finance-balance-summary').length"), 1);
+  assert.equal(await js("document.querySelectorAll('.finance-balance-list li').length"), initial.accounts.length);
   assert.match(await getText('.finance-balance-list'), /15 407,06 ₽.*75 100,25 ₽/);
   assert.equal(await getText('.finance-balance-total'), '90 507,31 ₽');
   await click('.nav-item[data-screen=growth]');
