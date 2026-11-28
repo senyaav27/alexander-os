@@ -91,7 +91,8 @@
   };
   const CORE_SETTINGS_CHILDREN = new Set([
     'profileSettings','securitySettings','homePreferences','financePreferences','budgetSettings','bodySettings',
-    'openKnowledgeBase','openHistory','openTrash','openDiagnostics','openRecurringFromSettings'
+    'openKnowledgeBase','openHistory','openTrash','openDiagnostics','openRecurringFromSettings',
+    'notificationSettings','installHelp','lockNow'
   ]);
 
   const CATEGORY_ICONS = {

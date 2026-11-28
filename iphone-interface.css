@@ -671,3 +671,57 @@ body[data-screen="finance"] #financeTabContent { display: grid; gap: 12px; }
   font-size: 16px;
   text-align: start;
 }
+
+:root[data-theme="black"] { --ios-canvas: #030504; }
+:root[data-theme="emerald"] {
+  --ios-canvas: #06140c;
+  --ios-border: #2a4836;
+  --ios-control: #162c20;
+  --ios-surface: linear-gradient(145deg, #193528, #0b1912);
+}
+:root[data-theme="neonlime"] {
+  --ios-canvas: #101405;
+  --ios-positive: #d7ff58;
+  --ios-border: #3c4824;
+  --ios-control: #242c13;
+  --ios-surface: linear-gradient(145deg, #28341b, #101507);
+}
+:root[data-theme="graphite"] {
+  --ios-canvas: #0b1015;
+  --ios-border: #34414a;
+  --ios-control: #202931;
+  --ios-surface: linear-gradient(145deg, #252f38, #111820);
+}
+#editExpenseLimit { min-height: 44px; margin: 0 0 4px; color: var(--ios-positive) !important; }
+#modal.ios-finance-tool-dialog .modal-actions:not([hidden]) {
+  flex: none;
+  padding: 8px 14px 12px !important;
+  background: var(--ios-surface) !important;
+}
+#modal.settings-dialog :is(.modal-card, .modal-head, .modal-actions, #modalBody) { background: var(--ios-surface) !important; }
+#modal.settings-dialog :is(.settings-help-card, .profile-editor-head, .payday-metrics > div) {
+  background: var(--ios-inset) !important;
+  border-color: var(--ios-border) !important;
+  color: var(--ios-ink) !important;
+}
+#modal.settings-dialog :is(.settings-help-card p, .ios-settings-steps, .ios-tool-note) { color: var(--ios-muted); line-height: 1.5; }
+.ios-settings-steps { margin: 0; padding-inline-start: 24px; }
+.ios-settings-steps li + li { margin-top: 8px; }
+
+/* Stack WebKit's native date control and the account picker at full width. */
+.ios-operation-context { grid-template-columns: minmax(0, 1fr); gap: 0; }
+#modal :is(.ios-operation-context, .ios-finance-tool-dialog) .field { min-width: 0; }
+#modal.ios-home-operation .field :is(input[type="date"], select),
+#modal.ios-finance-tool-dialog .field input,
+#modal.settings-dialog .field :is(input, select, textarea) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+#modal .field input[type="date"]::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: start;
+}
+.finance-balance-summary #openFinanceCapital { width: 100%; margin-top: 8px; }

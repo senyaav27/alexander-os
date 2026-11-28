@@ -14,12 +14,14 @@
     { title: 'AOS_Операции', headers: ['ID','Дата','Тип','Название','Сумма ₽','Категория','Счёт','Обязательность','Контекст','Создано'] },
     { title: 'AOS_Переводы', headers: ['ID','Дата','Откуда','Куда','Сумма ₽','Создано'] },
     { title: 'AOS_Обязательства', headers: ['ID','Тип','Название','Сумма ₽','Срок','Статус'] },
-    { title: 'AOS_Счета', headers: ['ID','Название счёта','Тип','Назначение','Текущий баланс ₽','Базовый баланс ₽','Основной','Обновлено'] }
+    { title: 'AOS_Счета', headers: ['ID','Название счёта','Тип','Назначение','Текущий баланс ₽','Базовый баланс ₽','Основной','Обновлено'] },
+    { title: 'AOS_Лимиты', headers: ['ID','Месяц','Лимит расходов ₽'] }
   ];
   const PLAN_TABS = [
     { title: 'AOS_Задачи', headers: ['ID','Название','ID проекта','Приоритет','Срок','Статус'] },
     { title: 'AOS_Проекты', headers: ['ID','Название','Статус','Ожидаемая сумма ₽','Следующее действие'] },
-    { title: 'AOS_Цели', headers: ['ID','Название','Текущий прогресс','Цель','Срок','Единица','Следующее действие'] }
+    { title: 'AOS_Цели', headers: ['ID','Название','Текущий прогресс','Цель','Срок','Единица','Следующее действие'] },
+    { title: 'AOS_Желания_и_мечты', headers: ['ID','Название','Тип','Подкатегория','Приоритет','Статус','Бюджет ₽','Срок','Следующее действие'] }
   ];
   const activeTabs = () => cfg.includePlan ? [...FINANCE_TABS, ...PLAN_TABS] : FINANCE_TABS;
   const $ = id => document.getElementById(id);
@@ -115,7 +117,11 @@
       });
     // The timestamp column is intentionally blank here: it is populated at
     // write time, not in the fingerprint, so idle syncs cannot churn forever.
-    return [transactions, transfers, obligations, accounts];
+    const profile = read(STATE_KEY).profile || {};
+    const limits = [['default', 'По умолчанию', Number(profile.monthlyExpenseLimit) || 0],
+      ...Object.entries(profile.monthlyExpenseLimits || {}).filter(([key, value]) => /^\d{4}-\d{2}$/.test(key) && Number.isFinite(value))
+        .sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => [key, key, value])];
+    return [transactions, transfers, obligations, accounts, limits];
   }
   function sheetPayload() {
     const finance = financePayload();
@@ -135,7 +141,9 @@
     return [...finance,
       (source.tasks || []).map(task => [safe(task.id), safe(task.title), safe(task.projectId), safe(task.priority), safe(task.due), safe(task.status)]),
       (source.projects || []).map(project => [safe(project.id), safe(project.name), safe(project.status), Number(project.value || 0), safe(project.next)]),
-      goals
+      goals,
+      (source.lifeMap || []).map(item => [safe(item.id), safe(item.title), safe(item.type), safe(item.category),
+        safe(item.priority), safe(item.status), Number(item.budget || 0), safe(item.deadline), safe(item.nextStep)])
     ];
   }
 
@@ -393,7 +401,7 @@
             <label class="aos-sync-label">Ссылка или ID таблицы
               <input id="aosGoogleSheet" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…">
             </label>
-            <label class="aos-sync-check"><input id="aosIncludePlan" type="checkbox">Синхронизировать задачи, проекты и цели</label>
+            <label class="aos-sync-check"><input id="aosIncludePlan" type="checkbox">Синхронизировать задачи, проекты, цели, желания и мечты</label>
           </div>
         </details>
         <div class="aos-sync-primary">
