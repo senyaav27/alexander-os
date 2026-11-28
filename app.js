@@ -64,6 +64,8 @@
   const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   const pad = value => String(value).padStart(2, '0');
   const localISO = (date = new Date()) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const moscowDayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const financeToday = () => new Date(moscowDayFormat.format(new Date()) + 'T12:00:00');
   const todayISO = () => localISO(new Date());
   const parseISO = value => value ? new Date(`${value}T12:00:00`) : null;
   const addDays = (date, amount) => { const result = new Date(date); result.setDate(result.getDate() + amount); return result; };
@@ -817,7 +819,7 @@
   }
 
   function sumTransactions(type, start, end) {
-    return sum(transactionsInRange(type, start, end).map(tx => tx.amount));
+    return transactionsInRange(type, start, end).reduce((cents, tx) => cents + Math.round(Number(tx.amount || 0) * 100), 0) / 100;
   }
 
   function openObligations(type = null) {
@@ -843,7 +845,7 @@
   }
 
   function getFinanceAnalytics(selectedMonthKey = null) {
-    const now = new Date();
+    const now = financeToday();
     const selectedKey = selectedMonthKey || monthKey(now);
     const { start: monthStart, end: monthEndRange } = monthRange(selectedKey);
     const isCurrentMonth = selectedKey === monthKey(now);
@@ -863,7 +865,9 @@
     const investment = sum(state.accounts.filter(account => account.type === 'investment').map(account => account.balance));
     const liquid = sum(state.accounts.filter(account => account.type !== 'investment').map(account => account.balance));
     const cushion = getCushionBalance();
+    const recordedDebts = state.obligations.filter(item => item.type === 'debt');
     const debt = sum(openObligations('debt').map(item => item.amount));
+    const hasDebtHistory = recordedDebts.length > 0;
     const expected = sum(openObligations('expected').map(item => item.amount));
     const upcomingPayments = sum(openObligations().filter(item => item.type !== 'expected' && item.dueDate && dateInRange(item.dueDate, startOfDay(now), endOfToday(addDays(now, 30)))).map(item => item.amount));
     const capital = assets - debt;
@@ -893,7 +897,7 @@
     const remainingLimit = expenseLimit - monthExpense;
 
     return {
-      assets, investment, liquid, cushion, debt, expected, capital, upcomingPayments, freeBalance,
+      assets, investment, liquid, cushion, debt, hasDebtHistory, expected, capital, upcomingPayments, freeBalance,
       weekExpense, previousWeekExpense,
       monthExpense, previousMonthExpense,
       monthIncome, previousMonthIncome,
@@ -1046,7 +1050,7 @@
 
   function monthMetrics(key) {
     const { start, end: monthEnd } = monthRange(key);
-    const now = new Date();
+    const now = financeToday();
     const end = key === monthKey(now) ? endOfToday(now) : monthEnd;
     const incomeRows = transactionsInRange('income', start, end);
     const expenseRows = transactionsInRange('expense', start, end);
@@ -1168,7 +1172,7 @@
 
   function estimatedCapitalSeries(count = 6) {
     const analytics = getFinanceAnalytics();
-    const now = new Date();
+    const now = financeToday();
     return Array.from({ length: count }, (_, index) => {
       const date = new Date(now.getFullYear(), now.getMonth() - (count - 1 - index), 1);
       const end = endOfMonth(date);
@@ -1802,7 +1806,7 @@
   }
 
   function financePeriodOverview(analytics) {
-    const now = new Date();
+    const now = financeToday();
     const { start, end } = monthRange(analytics.selectedMonth);
     const year = Number(analytics.selectedMonth.slice(0, 4));
     const periods = {
@@ -1908,7 +1912,7 @@
     const progress = target > 0 ? Math.max(0, Math.min(100, Math.round(analytics.capital / target * 100))) : 0;
     openModal('Динамика капитала', `
       <section class="ios-panel">
-        <p class="ios-tool-note">Оценка динамики по операциям за 6 месяцев</p>
+        <p class="ios-tool-note">Оценка за 6 месяцев по операциям и учтённым долгам. Стоимость брокерского портфеля не учтена.</p>
         ${heroSparkline(series)}
         ${analytics.debt > 0 ? `<div class="ios-split"><span>Чистый капитал с учётом долгов</span><strong>${money(analytics.capital)}</strong></div>` : ''}
         ${target > 0 ? `<div class="ios-split"><span>Цель по капиталу · ${money(target)}</span><strong>${progress}%</strong></div>
@@ -2060,7 +2064,7 @@
     return `
       <section class="ios-panel ios-finance-register ios-grid ios-finance-kpis" aria-label="Сводка платежей">
         <div><small>Ожидаемые поступления</small><strong class="positive">${money(analytics.expected)}</strong></div>
-        <div><small>Открытые долги</small><strong class="negative">${money(analytics.debt)}</strong></div>
+        <div><small>Открытые долги по записям</small><strong class="negative">${analytics.hasDebtHistory ? money(analytics.debt) : 'Нет данных'}</strong></div>
       </section>
       <section class="ios-panel ios-finance-register">
         <div class="section-head"><h2>Открытые</h2><button class="link-btn" type="button" id="addObligation">Добавить</button></div>
@@ -2366,12 +2370,15 @@
         <div class="field"><label>Статус</label><select name="status"><option value="idea" ${!item || item?.status === 'idea' ? 'selected' : ''}>Идея</option><option value="planned" ${item?.status === 'planned' ? 'selected' : ''}>Запланировано</option><option value="progress" ${item?.status === 'progress' ? 'selected' : ''}>В процессе</option><option value="saved" ${item?.status === 'saved' ? 'selected' : ''}>Коплю</option><option value="done" ${item?.status === 'done' ? 'selected' : ''}>Выполнено</option></select></div>
       </div>
       <div class="form-grid"><div class="field"><label>Подкатегория</label><input name="category" value="${escapeHtml(item?.category || '')}" placeholder="Финансы, отдых, здоровье"></div><div class="field"><label>Срок</label><input name="deadline" type="date" value="${item?.deadline || ''}"></div></div>
+      <label class="field">Накоплено, ₽<input name="savedAmount" type="number" inputmode="decimal" min="0" step="0.01" value="${Number.isFinite(item?.savedAmount) ? item.savedAmount : ''}" placeholder="Не указано"></label>
       <div class="field"><label>Почему хочу</label><textarea name="why" placeholder="Смысл, мотивация, причина">${escapeHtml(item?.why || '')}</textarea></div>
       <div class="field"><label>Следующий шаг</label><textarea name="nextStep" placeholder="Одно действие, которое продвинет вперёд">${escapeHtml(item?.nextStep || '')}</textarea></div>
     `, form => {
       const data = Object.fromEntries(new FormData(form));
       data.title = String(data.title || '').trim();
       data.budget = Number(data.budget || 0);
+      const saved = form.elements.savedAmount.valueAsNumber;
+      data.savedAmount = Number.isFinite(saved) ? Math.round(saved * 100) / 100 : null;
       data.order = item?.order ?? state.lifeMap.length;
       if (!data.title) return false;
       if (data.status === 'done') { data.type = 'done'; data.completedAt = item?.completedAt || new Date().toISOString(); }
@@ -2748,7 +2755,8 @@
     return `<article class="ios-goal-row">
       <div class="ios-goal-head"><span class="ios-icon-tile">${uiIcon(icon)}</span><h3>${escapeHtml(item.title)}</h3></div>
       <div class="ios-goal-amount"><strong>${item.budget > 0 ? money(item.budget) : 'Бюджет не задан'}</strong><small>${lifeStatusText(item.status)}</small></div>
-      ${item.deadline ? `<p>До ${longDateText(item.deadline)}</p>` : ''}
+      ${item.type === 'wish' || item.type === 'travel' ? `<p>${Number.isFinite(item.savedAmount) ? 'Накоплено ' + money(item.savedAmount) : 'Накопления не указаны'} · ${priorityText(item.priority)}</p>` : ''}
+      ${item.deadline ? `<p>Желаемая дата · ${longDateText(item.deadline)}</p>` : ''}
       ${item.nextStep ? `<p>${escapeHtml(item.nextStep)}</p>` : ''}
       <div class="ios-goal-actions">
         <button type="button" class="edit-life" data-id="${id}">Изменить</button>
@@ -2790,7 +2798,10 @@
         <p>Google Таблицы: финансы и план. Подключение и статус доступны по иконке таблицы в шапке.</p>
         <button type="button" class="ios-shortcut ios-inset" id="iosAssistantExport">${uiIcon('note')}<span><b>Подготовить отчёт для GPT</b><small>Финансы, цели, задачи и заметки</small></span>${uiIcon('arrow')}</button>
       </section>
-      <section class="ios-panel ios-highlight"><h2 class="ios-heading-icon">${headingIcon('spark', 'Что анализировать в GPT')}</h2><p>Финансы, задачи и цели доступны в отчёте из приложения. Для анализа используй актуальную выгрузку.</p></section>
+      <section class="ios-panel aos-ai-results" aria-labelledby="aiResultsTitle">
+        <div class="ios-panel-heading"><h2 id="aiResultsTitle">Результаты AI</h2><button class="link-btn" id="reloadAIResults" type="button">Прочитать</button></div>
+        <div id="aiResults" aria-live="polite"><p class="home-empty">Результаты запланированных задач ChatGPT из Google Таблиц.</p></div>
+      </section>
       <section class="ios-panel"><div class="ios-panel-heading"><h2 class="ios-heading-icon">${headingIcon('history', 'История действий')}</h2><button type="button" class="link-btn" id="iosAssistantHistory">Все</button></div>
         <ul class="ios-event-list">${recent.length ? recent.slice(0, 3).map(item => `<li><span>${uiIcon('check')}</span><strong>${escapeHtml(item.title)}</strong><small>${item.at && Number.isFinite(Date.parse(item.at)) ? new Intl.DateTimeFormat('ru-RU', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(item.at)) : ''}</small></li>`).join('') : '<li>Сохранённых действий пока нет.</li>'}</ul>
       </section>
@@ -2799,8 +2810,33 @@
     $('#iosManagerSettings').addEventListener('click', openManagerSettings);
     $('#iosAssistantDebts')?.addEventListener('click', () => { financeTab = 'obligations'; switchScreen('finance'); });
     $('#iosAssistantExport').addEventListener('click', exportChatGPTData);
+    $('#reloadAIResults').addEventListener('click', loadAssistantResults);
     $('#iosAssistantHistory').addEventListener('click', () => window.SENYAAVAI?.open('activity'));
     refreshSyncStatus();
+  }
+
+  async function loadAssistantResults() {
+    const output = $('#aiResults');
+    const button = $('#reloadAIResults');
+    button.disabled = true;
+    output.textContent = 'Читаем результаты…';
+    try {
+      const result = await window.AlexanderReadAIResults?.();
+      if (!result || result.state === 'disconnected') output.textContent = 'Подключите Google Таблицы через значок в шапке.';
+      else if (result.state === 'missing') output.textContent = 'Лист результатов AI ещё не создан.';
+      else if (!result.records.length) output.textContent = 'На листе пока нет проверенных результатов.';
+      else output.innerHTML = result.records.map(item => `<article class="aos-ai-result">
+        <small>${escapeHtml(item.specialist)} · ${new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.checkedAt))} МСК</small>
+        ${[['Направление', item.direction], ['Источник', item.source], ['Период', item.period], ['Факт', item.fact],
+          ['Вывод', item.conclusion], ['Риск или возможность', item.signal], ['Рекомендация', item.recommendation],
+          ['Приоритет', item.priority], ['Статус', item.status], ['Следующая проверка', item.nextCheck], ['Подтверждение', item.evidence]]
+          .filter(([, value]) => value).map(([label, value]) => `<p><b>${label}</b> · ${escapeHtml(value)}</p>`).join('')}
+      </article>`).join('');
+    } catch (error) {
+      output.textContent = 'Не удалось прочитать результаты AI. ' + error.message;
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function managerUrl(value = state.profile.managerGptUrl) {
@@ -3494,7 +3530,7 @@
   }
 
   function openSettlementModal(item) {
-    if (!item) return;
+    if (!item || item.status !== 'open') return;
     const isIncome = item.type === 'expected';
     openModal(isIncome ? 'Получить доход' : 'Оплатить обязательство', `
       <div class="insight ${isIncome ? '' : 'warning'}">Будет создана финансовая операция на ${money(item.amount)} и обязательство закроется.</div>
@@ -3504,7 +3540,7 @@
     `, form => {
       const data = Object.fromEntries(new FormData(form));
       const transaction = { id: uid(), title: data.title, type: isIncome ? 'income' : 'expense', amount: Number(item.amount || 0), date: data.date || todayISO(), category: item.category || (isIncome ? 'other_income' : 'debt_payment'), accountId: data.accountId || item.accountId || '', notes: `Закрытие: ${item.title}`, createdAt: new Date().toISOString(), recurringRuleId: item.recurringRuleId || '' };
-      if (!confirmTransactionNotDuplicate(transaction)) return false;
+      if (item.status !== 'open' || !confirmTransactionNotDuplicate(transaction)) return false;
       state.transactions.push(transaction);
       applyTransactionToAccount(transaction, 1);
       item.status = isIncome ? 'received' : 'paid';
@@ -4512,12 +4548,13 @@
 
 ## Финансовая сводка
 
-- Общий капитал: ${money(analytics.capital)}
-- Активы: ${money(analytics.assets)}
-- Долги: ${money(analytics.debt)}
+- Капитал по данным приложения: ${analytics.hasDebtHistory ? money(analytics.capital) : 'не подтверждён: нет данных о долгах'}
+- Остаток по учтённым счетам: ${money(analytics.assets)}
+- Открытые долги по записям: ${analytics.hasDebtHistory ? money(analytics.debt) : 'нет данных'}
+- Стоимость брокерского портфеля: нет данных
 - Финансовая подушка: ${money(analytics.cushion)}
 - Ликвидно: ${money(analytics.liquid)}
-- Свободный остаток за вычетом подушки и ближайших платежей: ${money(analytics.freeBalance)}
+- Оценка свободного остатка за вычетом подушки и учтённых ближайших платежей: ${money(analytics.freeBalance)}
 - Доход за текущий месяц: ${money(analytics.monthIncome)}
 - Расход за текущий месяц: ${money(analytics.monthExpense)}
 - Чистый поток месяца: ${money(analytics.monthBalance)}

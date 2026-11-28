@@ -21,8 +21,11 @@
     { title: 'AOS_Задачи', headers: ['ID','Название','ID проекта','Приоритет','Срок','Статус'] },
     { title: 'AOS_Проекты', headers: ['ID','Название','Статус','Ожидаемая сумма ₽','Следующее действие'] },
     { title: 'AOS_Цели', headers: ['ID','Название','Текущий прогресс','Цель','Срок','Единица','Следующее действие'] },
-    { title: 'AOS_Желания_и_мечты', headers: ['ID','Название','Тип','Подкатегория','Приоритет','Статус','Бюджет ₽','Срок','Следующее действие'] }
+    { title: 'AOS_Желания_и_мечты', headers: ['ID','Название','Тип','Подкатегория','Приоритет','Статус','Бюджет ₽','Срок','Следующее действие','Накоплено ₽'] }
   ];
+  // AI results are produced by the scheduled tasks and never enter activeTabs.
+  const AI_RESULTS = 'AOS_AI_Результаты';
+  const AI_HEADERS = ['ID','Дата и время проверки','AI-специалист','Направление','Источник данных','Период анализа','Подтверждённый факт','Вывод','Риск или возможность','Рекомендация','Приоритет','Статус','Следующая проверка','Подтверждение исполнения'];
   const activeTabs = () => cfg.includePlan ? [...FINANCE_TABS, ...PLAN_TABS] : FINANCE_TABS;
   const $ = id => document.getElementById(id);
   const safe = v => String(v == null ? '' : v);
@@ -130,9 +133,8 @@
     const source = read(STATE_KEY);
     const capital = (source.accounts || []).reduce((sum, account) => sum + Number(account.balance || 0), 0)
       - (source.obligations || []).filter(item => item.type === 'debt' && item.status === 'open').reduce((sum, item) => sum + Number(item.amount || 0), 0);
-    const date = new Date();
-    const month = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
-    const today = month + '-' + String(date.getDate()).padStart(2, '0');
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const month = today.slice(0, 7);
     const income = (source.transactions || []).filter(item => item.type === 'income' && safe(item.date).startsWith(month) && safe(item.date) <= today)
       .reduce((sum, item) => sum + Number(item.amount || 0), 0);
     const goals = (source.goals || []).map(goal => {
@@ -144,7 +146,7 @@
       (source.projects || []).map(project => [safe(project.id), safe(project.name), safe(project.status), Number(project.value || 0), safe(project.next)]),
       goals,
       (source.lifeMap || []).map(item => [safe(item.id), safe(item.title), safe(item.type), safe(item.category),
-        safe(item.priority), safe(item.status), Number(item.budget || 0), safe(item.deadline), safe(item.nextStep)])
+        safe(item.priority), safe(item.status), Number(item.budget || 0), safe(item.deadline), safe(item.nextStep), Number.isFinite(item.savedAmount) ? item.savedAmount : ''])
     ];
   }
 
@@ -254,6 +256,35 @@
     return tabs.map(t=>'ranges='+encodeURIComponent(quote(t.title)+'!'+tail)).join('&');
   }
   let accountConflict = null;
+  function syncHeader(tab, row) {
+    if (tab.title === 'AOS_Желания_и_мечты' && row.at(-1) === '' &&
+        JSON.stringify(row.slice(0, -1)) === JSON.stringify(tab.headers.slice(0, -1))) return tab.headers;
+    return row;
+  }
+
+  window.AlexanderReadAIResults = async () => {
+    if (!window.AlexanderSheetsStatus().connected) return { state: 'disconnected' };
+    const target = cfg.spreadsheetId;
+    const meta = await googleApi('?fields=sheets.properties.title');
+    if (cfg.spreadsheetId !== target) throw new Error('Таблица изменилась во время чтения.');
+    if (!meta.sheets?.some(sheet => sheet.properties?.title === AI_RESULTS)) return { state: 'missing' };
+    const query = new URLSearchParams({ ranges: quote(AI_RESULTS) + '!A1:N', valueRenderOption: 'FORMATTED_VALUE' });
+    const result = await googleApi('/values:batchGet?' + query);
+    if (cfg.spreadsheetId !== target) throw new Error('Таблица изменилась во время чтения.');
+    const rows = normalizedRows(result.valueRanges?.[0]?.values || [], AI_HEADERS.length);
+    if (!rows.length || JSON.stringify(rows[0]) !== JSON.stringify(AI_HEADERS)) throw new Error('Заголовки листа результатов AI отличаются.');
+    const ids = new Set();
+    const records = rows.slice(1).map(([id, checkedAt, specialist, direction, source, period, fact, conclusion, signal, recommendation, priority, status, nextCheck, evidence]) => {
+      const key = safe(id).trim();
+      if (!key || ids.has(key) || !safe(specialist).trim() || !safe(fact).trim() ||
+          !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(checkedAt) || !Number.isFinite(Date.parse(checkedAt)))
+        throw new Error('На листе AI есть запись без уникального ID, даты с часовым поясом, специалиста или факта.');
+      ids.add(key);
+      return { id: key, checkedAt, specialist, direction, source, period, fact, conclusion, signal, recommendation, priority, status, nextCheck, evidence };
+    });
+    return { state: 'ok', records: records.sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt)).slice(0, 10) };
+  };
+
   function comparisonRows(tab, rows) {
     const width = tab.headers.length;
     const normalized = normalizedRows(rows, width);
@@ -261,6 +292,7 @@
       return [normalized[0], ...normalized.slice(1).map(row => row.slice(0, 7))
         .sort((a, b) => safe(a[0]).localeCompare(safe(b[0])))];
     }
+    if (normalized.length) normalized[0] = syncHeader(tab, normalized[0]);
     return normalized;
   }
 
@@ -295,7 +327,7 @@
       let retainedRows = 0;
       const updates = tabs.map((tab, index) => {
         const existing = normalizedRows(before[index]?.values || [], tab.headers.length);
-        if (existing.length && JSON.stringify(existing[0]) !== JSON.stringify(tab.headers))
+        if (existing.length && JSON.stringify(syncHeader(tab, existing[0])) !== JSON.stringify(tab.headers))
           throw new Error('Заголовки «' + tab.title + '» отличаются. Синхронизация остановлена.');
         const oldIds = existing.slice(1).map(row => safe(row[0]).trim());
         const ids = data[index].map(row => safe(row[0]).trim());
@@ -311,7 +343,7 @@
         const incoming = comparisonRows(tab, retainRemote ? commonRows(existing) : existing);
         const desired = comparisonRows(tab, values);
         const checkpointRows = previous[tab.title];
-        const verified = tab.title === 'AOS_Счета' && checkpointRows
+        const verified = ['AOS_Счета', 'AOS_Желания_и_мечты'].includes(tab.title) && checkpointRows
           ? comparisonRows(tab, checkpointRows)
           : checkpointRows && retainRemote ? commonRows(checkpointRows) : checkpointRows;
         const rowKey = row => JSON.stringify(row);
@@ -331,6 +363,13 @@
         values.push(...remoteOnly);
         return { range: quote(tab.title) + '!A1', majorDimension: 'ROWS', values };
       });
+      const recheck = await googleApi('/values:batchGet?' + query);
+      if (JSON.stringify(recheck.valueRanges || []) !== JSON.stringify(before))
+        throw new Error('Таблица изменилась во время сверки. Повтори синхронизацию.');
+      if (JSON.stringify(sheetPayload()) !== fingerprint) {
+        syncAgain = true;
+        throw new Error('Локальные данные изменились во время сверки. Синхронизация будет повторена.');
+      }
       status('Записываем данные в Google Таблицы…');
       await googleApi('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: updates }) });
       const verified = await googleApi('/values:batchGet?' + query);
