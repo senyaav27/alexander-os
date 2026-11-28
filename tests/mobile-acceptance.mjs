@@ -402,7 +402,17 @@ try {
     await click('#modalClose');
     assert.equal(await js("document.querySelectorAll('#app details').length"), 0, screen);
     if (screen === 'growth') {
-      await js('window.scrollTo(0, document.documentElement.scrollHeight)');
+      await js(`(() => {
+        const list = document.querySelector('.ios-goal-list');
+        const sample = list.firstElementChild;
+        for (let i = 0; i < 3; i++) {
+          const card = sample.cloneNode(true);
+          card.dataset.qaScrollCard = '';
+          list.append(card);
+        }
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      })()`);
+      assert.ok(await js('window.scrollY > 0'));
       await waitTime(160);
       const bottom = await js(`(() => {
         const main = document.querySelector('#app');
@@ -420,7 +430,7 @@ try {
       assert.equal(bottom.overscroll, 'none');
       assert.ok(bottom.gap >= 11 && bottom.gap <= 16, JSON.stringify(bottom));
       await shot('goals-scroll-bottom');
-      await js('window.scrollTo(0, 0)');
+      await js("document.querySelectorAll('[data-qa-scroll-card]').forEach(card => card.remove()); window.scrollTo(0, 0)");
     }
     await shot('review-' + screen);
     geometry.push([screen,layout]);
