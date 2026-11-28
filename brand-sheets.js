@@ -28,7 +28,7 @@
   });
   let cfg = read(SETTINGS_KEY);
   let accessToken = '', expiresAt = 0, tokenClient = null, busy = false;
-  let liveEnabled = false, lastSynced = '', debounceTimer = 0, dialog, statusNode;
+  let liveEnabled = false, lastSynced = '', lastVerifiedAt = '', debounceTimer = 0, dialog, statusNode;
   let inMemoryFinance = null, inMemoryTrash = null, localPersisted = true, dataStorageWarning = '';
   let syncAgain = false;
   // Explicit, durable deletions are journaled by record ID. A stale/empty local
@@ -149,7 +149,13 @@
     // write time, not in the fingerprint, so idle syncs cannot churn forever.
     return [transactions, transfers, obligations, accounts];
   }
+  window.AlexanderSheetsStatus = () => {
+    const connected = Boolean(liveEnabled && accessToken && cfg.spreadsheetId && Date.now() < expiresAt);
+    return { connected, verifiedAt: lastVerifiedAt, current: connected && !!lastSynced && lastSynced === JSON.stringify(financePayload()) };
+  };
+
   function status(message, kind = '') {
+    window.dispatchEvent(new Event('aos:sheets-status'));
     if (!statusNode) return;
     statusNode.textContent = message;
     statusNode.dataset.kind = kind;
@@ -314,6 +320,7 @@
         }
       }
       lastSynced = fingerprint;
+      lastVerifiedAt = syncedAt;
       acceptedRemovals.forEach((ids,i)=>ids.forEach(id=>pendingRemovals[i].delete(id)));
       if (acceptedRemovals.some(ids=>ids.length)) savePendingRemovals();
       const removedCount = acceptedRemovals.reduce((sum,ids)=>sum+ids.length,0);
@@ -386,7 +393,7 @@
     $('aosSyncLogin').addEventListener('click',async()=>{try{await login();}catch(e){status(e.message,'error');}});
     $('aosSyncNow').addEventListener('click',async()=>{try{fromInputs();if(!liveEnabled)throw new Error('Сначала войди через Google.');await sync(true);}catch(e){status(e.message,'error');}});
     $('aosSyncCSV').addEventListener('click',csv);
-    $('aosSyncDisconnect').addEventListener('click',()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken,()=>{});accessToken='';expiresAt=0;lastSynced='';liveEnabled=false;status('Google отключён. Локальные данные не удалены.','success');});
+    $('aosSyncDisconnect').addEventListener('click',()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken,()=>{});accessToken='';expiresAt=0;lastSynced='';lastVerifiedAt='';liveEnabled=false;status('Google отключён. Локальные данные не удалены.','success');});
     window.addEventListener('aos-finance-changed',queueSync);
     // A finance change is emitted by the installed Storage.setItem safeguard,
     // so the update is scheduled automatically without the Refresh button.
@@ -400,6 +407,7 @@
     // iOS suspends timers when the PWA is closed or backgrounded.
     setInterval(()=>{if(liveEnabled&&!document.hidden)sync(false,true);},60*60*1000);
     setInterval(queueSync,7000);
+    window.dispatchEvent(new Event('aos:sheets-status'));
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup,{once:true});else setup();
 })();

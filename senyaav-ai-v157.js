@@ -675,7 +675,11 @@
   function mountAtScreenEnd(card) {
     const app = $('#app');
     if (!app || !card) return;
-    if (app.lastElementChild !== card) app.append(card);
+    const screen = document.body.dataset.screen;
+    const host = screen === 'dashboard' ? $('#homeAdditional')
+      : screen === 'growth' ? $('.ios-legacy', app)
+      : screen === 'tasks' ? $('#iosWeeklyPlan') : app;
+    if (host && host.lastElementChild !== card) host.append(card);
   }
 
   function renderDialogBody() {
@@ -830,7 +834,7 @@
     if (document.body.dataset.screen !== 'growth') return;
     const state = loadState();
     const english = englishSnapshot(state);
-    const anchor = $('#aosHealthDynamics') || $('#bodyTracker') || $('.progress-command-card') || $('#app');
+    const anchor = $('#aosHealthDynamics') || $('#bodyTracker') || $('.progress-command-card');
     if (!anchor) return;
     let card = $('#aosEnglishProgress');
     if (!card) {
