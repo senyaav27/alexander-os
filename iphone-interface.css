@@ -750,3 +750,9 @@ body[data-screen="finance"] #financeTabContent { display: grid; gap: 12px; }
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+
+.aos-ai-results .link-btn { min-height: 44px; }
+#aiResults { color: var(--ios-muted); font-size: 14px; overflow-wrap: anywhere; }
+.aos-ai-result { padding-block: 12px; border-top: 1px solid var(--ios-border); }
+.aos-ai-result small { color: var(--ios-muted); }
+.aos-ai-result p { margin: 6px 0 0; color: var(--ios-ink); }

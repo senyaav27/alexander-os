@@ -290,6 +290,13 @@ try {
   await set('#modal [name=unit]', '₽');
   await click('#modalSubmit');
   assert.match(await getText('.ios-goal-row'), /89%.*89,31 ₽.*100 ₽/);
+  await click('[data-goal-view=wish]');
+  await click('#iosAddLifeItem');
+  await set('#modal [name=title]', 'QA synthetic wish');
+  await set('#modal [name=budget]', '1200');
+  await set('#modal [name=savedAmount]', '250.25');
+  await click('#modalSubmit');
+  assert.match(await getText('.ios-goal-row'), /Накоплено 250,25 ₽/);
   await click('[data-goal-view=dream]');
   await click('#iosAddLifeItem');
   await set('#modal [name=title]', 'QA synthetic dream');
@@ -305,6 +312,20 @@ try {
   await click('#aosSyncNow');
   await wait("window.AlexanderSheetsStatus().current && JSON.parse(sessionStorage.qaSheets)['AOS_Цели']?.some(row=>row.includes('QA synthetic goal'))");
   const sheetRows = () => js("JSON.parse(sessionStorage.qaSheets)");
+  assert.equal((await sheetRows())['AOS_Желания_и_мечты'].find(row => row[1] === 'QA synthetic wish')[9], 250.25);
+  await js(`(() => {
+    const sheets = JSON.parse(sessionStorage.qaSheets);
+    sheets.AOS_AI_Результаты = [
+      ['ID','Дата и время проверки','AI-специалист','Направление','Источник данных','Период анализа','Подтверждённый факт','Вывод','Риск или возможность','Рекомендация','Приоритет','Статус','Следующая проверка','Подтверждение исполнения'],
+      ['qa-ai-1','2026-11-28T09:00:00+03:00','QA специалист','Финансы','Тестовая таблица','Ноябрь','QA подтверждённый факт','','','QA рекомендация','Средний','Новый','','']
+    ];
+    sessionStorage.qaSheets = JSON.stringify(sheets);
+  })()`);
+  await click('[data-screen=assistant]');
+  await click('#reloadAIResults');
+  await wait("document.querySelector('#aiResults').textContent.includes('QA подтверждённый факт')");
+  await shot('acceptance-ai-results');
+
   let sheets = await sheetRows();
   assert.equal(sheets['AOS_Операции'].length, after.transactions.length + 1);
   assert.equal(sheets['AOS_Переводы'].length, 2);
@@ -358,6 +379,7 @@ try {
   await wait("window.AlexanderSheetsStatus().current");
   assert.equal(await js("JSON.parse(localStorage.getItem('aos_accounts_before_sync_isolated-test-sheet-not-real'))[1][4]"), 991);
   assert.equal((await sheetRows())['AOS_Счета'][1][4], (await state()).accounts[0].balance);
+  assert.equal((await sheetRows()).AOS_AI_Результаты[1][0], 'qa-ai-1');
   await js('window.qaRevoke=true');
   await click('#aosSyncNow');
   await wait("document.querySelector('#aosSyncStatus').textContent.includes('Нажми «Войти через Google»')");
@@ -632,6 +654,23 @@ try {
   await js("document.querySelector('.senyaav-ai-dialog').close()");
   await click('.nav-item[data-screen=dashboard]');
   await shot('acceptance-home-full-width');
+  await click('[data-screen=finance]');
+  await click('[data-finance-tab=obligations]');
+  assert.match(await getText('.ios-finance-kpis'), /Нет данных/);
+  await click('#addObligation');
+  await set('#modal [name=title]', 'QA synthetic credit');
+  await set('#modal [name=type]', 'debt');
+  await set('#modal [name=amount]', '125.35');
+  await click('#modalSubmit');
+  const debtBefore = await state();
+  await click('.settle-obligation');
+  await click('#modalSubmit');
+  const debtAfter = await state();
+  assert.equal(debtAfter.obligations.at(-1).status, 'paid');
+  assert.equal(debtAfter.transactions.length, debtBefore.transactions.length + 1);
+  assert.equal(debtAfter.transactions.at(-1).amount, 125.35);
+  assert.equal(debtAfter.transactions.at(-1).type, 'expense');
+  assert.equal(Math.round((debtBefore.accounts[0].balance - debtAfter.accounts[0].balance) * 100), 12535);
   assert.deepEqual(exceptions, []);
   console.log(JSON.stringify({geometry}));
   console.log(JSON.stringify({ result: 'passed', dayIncome: 500, dayExpense: 250, dayNet: 250, mainBefore: initial.accounts[0].balance, mainAfter: after.accounts[0].balance, mainAfterTransfer: transferred.accounts[0].balance, reserveAfterTransfer: transferred.accounts[1].balance, newTransactions: 2, sheetRows: Object.fromEntries(Object.entries(sheets).map(([tab, rows])=>[tab, rows.length-1])), environment: 'Chromium emulation and in-browser Sheets API fixture' }, null, 2));
