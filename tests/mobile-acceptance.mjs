@@ -146,9 +146,11 @@ try {
       }});
       Object.defineProperty(Navigator.prototype,'canShare',{configurable:true,value:()=>true});
     }` });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: "if (location.protocol === 'http:') sessionStorage.qaLoads = Number(sessionStorage.qaLoads || 0) + 1;" });
   await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/' });
   await wait("document.querySelector('#homeQuickIncome') && navigator.serviceWorker.controller");
   await wait("!document.querySelector('#appSplash') || getComputedStyle(document.querySelector('#appSplash')).visibility==='hidden'");
+  assert.equal(await js('Number(sessionStorage.qaLoads)'), 1, 'service worker installation must not reload the startup screen');
   const initial = await state();
   assert.equal(await js("document.querySelectorAll('.app-shell button[data-go=assistant]').length"), 1);
   await js('window.scrollTo(0,document.documentElement.scrollHeight)');
@@ -218,6 +220,17 @@ try {
   await click('[data-screen=finance]');
   assert.equal(await js("document.querySelector('#app').firstElementChild.classList.contains('finance-tabs')"), true);
   assert.equal(await js("document.querySelectorAll('[data-finance-tab-jump]').length"), 0);
+  await click('[data-finance-tab=operations]');
+  await click('#globalAdd');
+  await shot('quick-add-menu');
+  await click('[data-quick=expense]');
+  assert.equal(await getText('#modalTitle'), 'Новая операция');
+  assert.equal(await js("document.querySelectorAll('.ios-operation-categories button').length <= 4"), true);
+  await shot('operation-compact');
+  await click('#modalClose');
+  await click('[data-finance-tab=overview]');
+  assert.match(await getText('.ios-budget-values'), /Потрачено за месяц.*320 ₽.*Лимит на месяц.*50 000 ₽/);
+  await shot('finance-budget-labels');
   for (const [period, values] of Object.entries({day:['500 ₽','250 ₽'],week:['500 ₽','280 ₽'],month:['600 ₽','320 ₽'],year:['1 600 ₽','620 ₽']})) {
     await click('[data-ios-finance-period='+period+']');
     const actual = await js("Array.from(document.querySelectorAll('.ios-stat strong')).map(e=>e.textContent.replace(/\\s+/g,' '))");

@@ -4,32 +4,26 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#060a08" />
-<meta name="alexander-os-build" content="2.1.13-review" />
+<meta name="alexander-os-build" content="2.1.14-review" />
 <meta name="description" content="Alexander OS - личная система финансов, задач, проектов и прогресса" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Alexander OS" />
-<link rel="manifest" href="manifest.webmanifest?v=2.1" />
+<link rel="manifest" href="manifest.webmanifest?v=2.1.14" />
 <script>
-  window.ALEXANDER_OS_BUILD = '2.1.13-review';
+  window.ALEXANDER_OS_BUILD = '2.1.14-review';
 </script>
-<link rel="apple-touch-icon" href="icon-180.png?v=2.1" />
-<link rel="icon" href="icon-192.png?v=2.1" />
+<link rel="apple-touch-icon" href="icon-180.png?v=2.1.14" />
+<link rel="icon" href="icon-192.png?v=2.1.14" />
 <style id="startupSplashStyle">
   html,body { background:#0F0F10; }
   #appSplash {position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;min-height:100dvh;padding:calc(18px + env(safe-area-inset-top)) 24px calc(18px + env(safe-area-inset-bottom));background:#0F0F10;color:#fff;transition:opacity .28s ease,visibility .28s ease;touch-action:none}
   #appSplash.splash-hidden {opacity:0;visibility:hidden;pointer-events:none}
   #appSplash .splash-inner{display:grid;justify-items:center;gap:13px;transform:translateY(-3vh);text-align:center}
-  #appSplash .splash-logo{width:88px;height:88px;display:grid;place-items:center;border-radius:25px;background:#B9FD50;color:#0F0F10;font:900 54px/1 system-ui,-apple-system,sans-serif;letter-spacing:-.08em}
+  #appSplash .splash-logo{display:block}
   #appSplash .splash-title{margin-top:6px;font:820 23px/1.05 system-ui,-apple-system,sans-serif;letter-spacing:-.04em}
-  #appSplash .splash-subtitle{color:#9d9d9d;font:620 11px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:.1em;text-transform:uppercase}
-  #appSplash .splash-track{width:164px;height:5px;position:relative;margin-top:8px;overflow:hidden;border-radius:99px;background:#313131}
-  #appSplash .splash-track::before{content:none!important;display:none!important}
-  #appSplash .splash-track>span{position:absolute;inset:0 auto 0 0;width:0;height:100%;border-radius:inherit;background:#B9FD50;transition:width .11s linear}
-  #appSplash .splash-percent{min-width:36px;color:#aaa;font:700 11px/1 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
-  @media(prefers-reduced-motion:reduce){#appSplash .splash-track>span{transition:none}}
 </style>
-<link rel="stylesheet" href="styles.css?v=2.1.13-review" />
+<link rel="stylesheet" href="styles.css?v=2.1.14-review" />
 <link rel="stylesheet" href="styles-v15.css?v=15.8.0" />
 <link rel="stylesheet" href="finance-v151.css?v=15.8.0" />
 <link rel="stylesheet" href="features-v152.css?v=15.8.0" />
@@ -37,17 +31,13 @@
 <link rel="stylesheet" href="motion-v155.css?v=15.8.0" />
 <link rel="stylesheet" href="tasks-weekly.css?v=15.8.0" />
 <link rel="stylesheet" href="brand-theme.css?v=15.8.0-home2" />
-<link rel="stylesheet" href="iphone-interface.css?v=2.1.13-review" />
+<link rel="stylesheet" href="iphone-interface.css?v=2.1.14-review" />
 <title>Alexander OS 2.1</title>
 </head>
 <body>
 <div id="appSplash" role="status" aria-live="polite">
-  <div class="splash-inner"><div class="splash-logo brand-mark" aria-hidden="true"><img src="assets/home/imgA.svg" alt="" width="24" height="24"></div><div class="splash-title">Alexander OS</div><div class="splash-subtitle">Загрузка системы</div><div class="splash-track" aria-hidden="true"><span id="aosSplashFill"></span></div><div class="splash-percent" id="aosSplashPercent">0%</div></div>
+  <div class="splash-inner"><img class="splash-logo" src="assets/home/imgA.svg" alt="" width="58" height="58"><div class="splash-title">Alexander OS</div></div>
 </div>
-<script>
-  window.__AOS_SPLASH_STARTED_AT = Date.now();
-  (() => {const started=performance.now();const tick=()=>{const fill=document.getElementById('aosSplashFill');const label=document.getElementById('aosSplashPercent');if(!fill||!label)return;const elapsed=performance.now()-started;const ready=Boolean(window.__AOS_APP_READY);const value=ready?100:Math.min(92,Math.round(5+87*(1-Math.exp(-elapsed/280))));fill.style.width=value+'%';label.textContent=value+'%';if(!ready)requestAnimationFrame(tick)};requestAnimationFrame(tick)})();
-</script>
 <div class="app-shell">
   <header class="topbar">
     <button class="topbar-brand profile-settings-trigger" id="profileSettingsTrigger" type="button" aria-label="Открыть настройки">
@@ -74,9 +64,9 @@
   <p class="eyebrow">Alexander OS 2.1</p><h2>Разблокировка Face ID</h2><p id="lockHint">Подтверди вход, чтобы открыть личные данные.</p><div class="face-status" id="faceStatus"><span></span> Ожидание подтверждения</div><button class="btn primary full face-retry" type="button" id="unlockFaceId">Повторить Face ID</button><div class="lock-divider"><span>резервный вход</span></div><form id="unlockPinForm" class="lock-pin-form"><input id="unlockPin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PIN-код" aria-label="PIN-код"><button class="btn secondary" type="submit">Открыть</button></form><p class="lock-error" id="lockError"></p></div>
 </section>
 <dialog id="modal" class="modal"><form class="modal-card" id="modalForm" novalidate><div class="modal-head"><h2 id="modalTitle">Добавить</h2><button class="icon-btn" id="modalClose" type="button">✕</button></div><div id="modalBody"></div><div class="modal-actions" id="modalActions"><button class="btn secondary" id="modalCancel" type="button">Отмена</button><button class="btn primary" id="modalSubmit" type="submit">Сохранить</button></div></form></dialog>
-<script src="brand-sheets.js?v=2.1.13-review" defer></script>
-<script src="senyaav-ai-v157.js?v=2.1.13-review"></script>
-<script src="app.js?v=2.1.13-review"></script>
-<script src="runtime-v155.js?v=2.1.13-review"></script>
+<script src="brand-sheets.js?v=2.1.14-review" defer></script>
+<script src="senyaav-ai-v157.js?v=2.1.14-review"></script>
+<script src="app.js?v=2.1.14-review"></script>
+<script src="runtime-v155.js?v=2.1.14-review"></script>
 </body>
 </html>
