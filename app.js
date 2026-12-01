@@ -1750,55 +1750,123 @@
 
   let financeOverviewPeriod = 'month';
 
-  function expenseTrendMarkup(bins, monthly) {
-    const maximum = Math.max(1, ...bins.map(bin => bin.value));
-    const points = bins.map((bin, index) => ({
-      ...bin,
-      x: bins.length === 1 ? 160 : 12 + 296 * index / (bins.length - 1),
-      y: 105 - Math.max(0, bin.value) * 88 / maximum,
-      amount: money(bin.value)
-    }));
-    const active = Math.max(0, points.findLastIndex(point => point.value !== 0));
-    const point = points[active];
-    const line = points.map(({x, y}) => x.toFixed(2) + ',' + y.toFixed(2)).join(' ');
-    return `<section class="ios-panel expense-trend" id="expenseTrend">
-      <div class="ios-panel-heading"><h2>${monthly ? 'Расходы по месяцам' : 'Расходы по дням'}</h2></div>
-      <div class="expense-trend-readout" aria-live="polite"><small data-trend-date>${point?.label || ''}</small><strong data-trend-amount>${point?.amount || '0 ₽'}</strong></div>
-      <svg class="expense-trend-chart" viewBox="0 0 320 114" aria-hidden="true">
-        <path class="expense-trend-grid" d="M12 17H308 M12 61H308 M12 105H308"/>
-        ${points.length > 1 ? `<polyline class="expense-trend-line" points="${line}"/>` : ''}
-        <line class="expense-trend-guide" x1="${point?.x || 160}" x2="${point?.x || 160}" y1="${point?.y || 105}" y2="105"/>
-        <circle class="expense-trend-point" cx="${point?.x || 160}" cy="${point?.y || 105}" r="5"/>
-      </svg>
-      ${points.length > 1 ? `<input class="expense-trend-slider" type="range" min="0" max="${points.length - 1}" value="${active}" aria-label="${monthly ? 'Месяц расходов' : 'Дата расходов'}" aria-valuetext="${point.label}: ${point.amount}"><div class="ios-split"><small>${points[0].label}</small><small>${points.at(-1).label}</small></div>` : ''}
-      <script type="application/json" class="expense-trend-data">${JSON.stringify(points)}</script>
+
+  let expenseChartPeriod = '7d';
+  function expenseChartBins(selectedMonth, period, now = new Date()) {
+    const range = monthRange(selectedMonth);
+    const anchor = new Date(Math.min(range.end.getTime(), endOfToday(now).getTime()));
+    if (anchor < range.start) return [];
+    const monthly = period === 'year';
+    const from = monthly ? new Date(anchor.getFullYear(), 0, 1)
+      : period === 'month' ? range.start
+      : startOfDay(addDays(anchor, period === '30d' ? -29 : -6));
+    const totals = new Map();
+    for (const tx of transactionsInRange('expense', from, anchor)) {
+      const key = monthly ? tx.date.slice(0, 7) : tx.date;
+      totals.set(key, (totals.get(key) || 0) + Number(tx.amount || 0));
+    }
+    const bins = [];
+    for (let d = from; d <= anchor; d = monthly ? new Date(d.getFullYear(), d.getMonth() + 1, 1) : addDays(d, 1)) {
+      const iso = localISO(d);
+      bins.push({ label: monthly ? monthLabel(d) + ' ' + d.getFullYear() : dateText(iso), short: monthly ? monthLabel(d) : String(d.getDate()), value: totals.get(monthly ? monthKey(d) : iso) || 0 });
+    }
+    return bins;
+  }
+
+  function expenseTrendModel(bins) {
+    const max = Math.max(0, ...bins.map(bin => bin.value));
+    const raw = Math.max(1, max / 5);
+    const scale = 10 ** Math.floor(Math.log10(raw));
+    const step = ([1, 2, 2.5, 5, 10].find(n => n * scale >= raw) || 10) * scale;
+    const ceiling = step * Math.max(5, Math.ceil(max / step));
+    const count = Math.round(ceiling / step);
+    const points = bins.map((bin, i) => ({...bin, x: bins.length === 1 ? 190 : 58 + 263 * i / (bins.length - 1), y: 189 - Math.max(0, bin.value) / ceiling * 145, amount: money(bin.value)}));
+    const active = points.reduce((last, point, i) => point.value > 0 ? i : last, Math.max(0, points.length - 1));
+    const peak = points.reduce((best,p) => !best || p.value > best.value ? p : best, null);
+    const total = sum(bins.map(b => b.value));
+    const first = points[0], last = points.at(-1);
+    let line = first ? 'M'+first.x+' '+first.y : '';
+    for (let i=1;i<points.length;i++) {
+      const a=points[i-1], b=points[i], mid=(a.x+b.x)/2;
+      line += ' C'+mid+' '+a.y+' '+mid+' '+b.y+' '+b.x+' '+b.y;
+    }
+    const area = points.length > 1 ? line+' L'+last.x+' 189 L'+first.x+' 189 Z' : '';
+    const ticks = Array.from({length:count+1},(_,i)=>({y:189-i*145/count,value:i*step}));
+    const labels = points.map((p,i)=>({...p,i})).filter(p=>points.length<=7 || p.i===0 || p.i===points.length-1 || p.i % Math.ceil((points.length-1)/5)===0).filter((p,i,all)=>i===0 || p.i===points.length-1 || all[i+1]?.i===points.length-1 ? (p.i===points.length-1 || all[i+1]?.i!==points.length-1 || points.length<=7 || all[i+1].i-p.i>=Math.ceil((points.length-1)/7)) : true);
+    return {points,active,peak,total,average:points.length?total/points.length:0,line,area,ticks,labels};
+  }
+
+  function expenseTrendMarkup(selectedMonth) {
+    const period = expenseChartPeriod === 'year' && financeOverviewPeriod !== 'year' ? '7d' : expenseChartPeriod;
+    const monthly = period === 'year';
+    const bins = expenseChartBins(selectedMonth,period);
+    const m = expenseTrendModel(bins), point = m.points[m.active];
+    const peak = m.peak;
+    const options = [['7d','7Д'],['30d','30Д'],['month','Месяц'],...(financeOverviewPeriod==='year'?[['year','Год']]:[])];
+    const tooltip = point ? point.label+' - '+point.amount : '';
+    const tipWidth = Math.min(250,Math.max(108,tooltip.length*6.4+16));
+    const tipX = point ? Math.max(4,Math.min(336-tipWidth,point.x-tipWidth/2)) : 4;
+    const tipY = point ? Math.max(3,point.y-34) : 3;
+    return `<section class="ios-panel expense-trend aos-expense-design" id="expenseTrend">
+      <div class="ios-panel-heading"><h2>${monthly?'Расходы по месяцам':'Расходы по дням'}</h2></div>
+      <div class="aos-trend-toolbar"><div class="aos-trend-period" aria-label="Период графика">${options.map(([id,label])=>`<button type="button" data-trend-period="${id}" aria-pressed="${period===id}">${label}</button>`).join('')}</div><strong class="aos-trend-total">${money(m.total)}</strong></div>
+      <div class="aos-trend-stats"><div class="aos-trend-peak">${uiIcon('trend')}<div><b>Пик расходов</b><small>${peak&&peak.value>0?escapeHtml(peak.label)+' - '+peak.amount:'Нет расходов'}</small></div></div><div class="aos-trend-average"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19v-5m7 5V9m7 10V4" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" fill="none"/></svg><div><small>${monthly?'Среднее в месяц':'Среднее в день'}</small><b>${money(m.average)}</b></div></div></div>
+      ${point?`<div class="aos-trend-range">${escapeHtml(bins[0].label)}${bins.length>1?' - '+escapeHtml(bins.at(-1).label):''}</div>
+      <div class="aos-trend-plot"><svg class="expense-trend-chart" viewBox="0 0 340 224" role="img" aria-label="График расходов; для выбора даты используй касание или стрелки">
+        <defs><linearGradient id="aosExpenseFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="var(--aos-chart-lime)" stop-opacity=".46"/><stop offset="100%" stop-color="var(--aos-chart-lime)" stop-opacity=".015"/></linearGradient></defs>
+        ${m.ticks.map(t=>`<path class="aos-trend-grid" d="M58 ${t.y} H321"/><text class="aos-trend-axis" x="51" y="${t.y+3}" text-anchor="end">${escapeHtml(money(t.value))}</text>`).join('')}
+        ${m.area?`<path d="${m.area}" fill="url(#aosExpenseFill)"/>`:''}
+        ${m.line&&m.points.length>1?`<path class="aos-trend-curve" d="${m.line}"/>`:''}
+        <path class="aos-trend-baseline" d="M58 189 H321"/>
+        ${m.labels.map(p=>`<text class="aos-trend-axis aos-trend-x" x="${p.x}" y="214" text-anchor="middle">${escapeHtml(p.i===0||p.i===m.points.length-1?p.label:p.short)}</text>`).join('')}
+        <line data-trend-guide class="aos-trend-guide" x1="${point.x}" x2="${point.x}" y1="${point.y}" y2="189"/>
+        <circle data-trend-dot class="aos-trend-dot" cx="${point.x}" cy="${point.y}" r="5"/>
+        <g data-trend-tooltip transform="translate(${tipX} ${tipY})"><rect class="aos-trend-tip" width="${tipWidth}" height="27" rx="8"/><text class="aos-trend-tip-text" x="${tipWidth/2}" y="17" text-anchor="middle">${escapeHtml(tooltip)}</text></g>
+      </svg><input class="aos-trend-access" type="range" min="0" max="${m.points.length-1}" value="${m.active}" aria-label="Выбрать дату расходов" aria-valuetext="${escapeHtml(tooltip)}"></div>
+      <div class="aos-trend-selection" aria-live="polite"><span data-trend-date>${escapeHtml(point.label)}</span><strong data-trend-amount>${point.amount}</strong></div>
+      `:'<p class="aos-trend-empty">За выбранный период данных пока нет.</p>'}
+      <script type="application/json" class="expense-trend-data">${JSON.stringify(m.points)}</script>
     </section>`;
   }
 
   function bindExpenseTrend() {
     const chart = $('#expenseTrend');
-    const slider = chart?.querySelector('input');
-    if (!slider) return;
-    const points = JSON.parse(chart.querySelector('.expense-trend-data').textContent);
-    const dot = chart.querySelector('circle');
-    const guide = chart.querySelector('line');
-    const select = index => {
-      const {x, y, label, amount} = points[index];
-      slider.value = index;
-      slider.setAttribute('aria-valuetext', label + ': ' + amount);
-      chart.querySelector('[data-trend-date]').textContent = label;
-      chart.querySelector('[data-trend-amount]').textContent = amount;
-      dot.setAttribute('cx', x); dot.setAttribute('cy', y);
-      guide.setAttribute('x1', x); guide.setAttribute('x2', x); guide.setAttribute('y1', y);
+    if (!chart) return;
+    chart.querySelectorAll('[data-trend-period]').forEach(button=>button.addEventListener('click',()=>{
+      expenseChartPeriod=button.dataset.trendPeriod;
+      const replacement=document.createElement('template');
+      replacement.innerHTML=expenseTrendMarkup(financeSelectedMonth).trim();
+      chart.replaceWith(replacement.content.firstElementChild);
+      bindExpenseTrend();
+      $('#expenseTrend')?.querySelector('[data-trend-period="'+expenseChartPeriod+'"]')?.focus({preventScroll:true});
+    }));
+    const slider=chart.querySelector('input'), svg=chart.querySelector('.expense-trend-chart');
+    if(!slider||!svg) return;
+    const points=JSON.parse(chart.querySelector('.expense-trend-data').textContent);
+    const dot=svg.querySelector('[data-trend-dot]'), guide=svg.querySelector('[data-trend-guide]'), tip=svg.querySelector('[data-trend-tooltip]');
+    function select(index) {
+      const p=points[index]; if(!p) return;
+      slider.value=index;
+      const label=p.label+' - '+p.amount;
+      slider.setAttribute('aria-valuetext',label);
+      chart.querySelector('[data-trend-date]').textContent=p.label;
+      chart.querySelector('[data-trend-amount]').textContent=p.amount;
+      dot.setAttribute('cx',p.x); dot.setAttribute('cy',p.y);
+      guide.setAttribute('x1',p.x);guide.setAttribute('x2',p.x);guide.setAttribute('y1',p.y);
+      const width=Math.min(250,Math.max(108,label.length*6.4+16));
+      tip.setAttribute('transform','translate('+Math.max(4,Math.min(336-width,p.x-width/2))+' '+Math.max(3,p.y-34)+')');
+      tip.querySelector('rect').setAttribute('width',width);
+      tip.querySelector('text').setAttribute('x',width/2);
+      tip.querySelector('text').textContent=label;
+    }
+    slider.addEventListener('input',()=>select(Number(slider.value)));
+    const fromPointer=event=>{
+      const matrix=svg.getScreenCTM();if(!matrix)return;
+      const {x}=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+      select(Math.max(0,Math.min(points.length-1,Math.round((x-58)/263*(points.length-1)))));
     };
-    slider.addEventListener('input', () => select(Number(slider.value)));
-    chart.querySelector('svg').addEventListener('click', event => {
-      const svg = event.currentTarget;
-      const matrix = svg.getScreenCTM();
-      if (!matrix) return;
-      const {x} = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-      select(Math.max(0, Math.min(points.length - 1, Math.round((x - 12) / 296 * (points.length - 1)))));
-    });
+    svg.addEventListener('pointerdown',fromPointer);
+    svg.addEventListener('pointermove',event=>{if(event.pointerType==='mouse'&&event.buttons===1)fromPointer(event);});
   }
 
   function financePeriodOverview(analytics) {
@@ -1829,7 +1897,7 @@
     const ranked = [...categories].sort((a, b) => b[1] - a[1]);
     const rows = ranked.slice(0, 5).map(([key, amount]) => [categoryLabel(key), amount]);
     if (ranked.length > 5) rows.push(['Остальное', sum(ranked.slice(5).map(([, amount]) => amount))]);
-    const colors = ['#b5f654', '#82aeed', '#e4cb78', '#c798e6', '#70c8b2', '#8a978d'];
+    const colors = ['#d1fa68', '#8eaff0', '#e8cd82', '#c798e6', '#70c8b2', '#8a978d'];
     const bins = [];
     for (let date = from; date <= to; date = groupByMonth ? new Date(date.getFullYear(), date.getMonth() + 1, 1) : addDays(date, 1)) {
       const label = groupByMonth ? monthLabel(date) : dateText(localISO(date));
@@ -1855,12 +1923,12 @@
         <section class="ios-panel ios-stat"><span class="ios-icon-tile">${uiIcon('trend')}</span><div><small>Доходы</small><strong class="ios-positive">${fmt(income)}</strong></div></section>
         <section class="ios-panel ios-stat"><span class="ios-icon-tile ios-negative">${uiIcon('minus')}</span><div><small>Расходы</small><strong class="ios-negative">${fmt(expense)}</strong></div></section>
       </div>
-      <section class="ios-panel"><div class="ios-panel-heading"><h2>Структура расходов</h2><small>${fmt(expense)}</small></div>
+      <section class="ios-panel aos-expense-structure"><div class="ios-panel-heading"><h2>Структура расходов</h2><small>${fmt(expense)}</small></div>
         ${rows.length && expense > 0 ? `<div class="ios-stacked" aria-hidden="true">${rows.map(([, value], index) => `<i style="flex:${Math.max(0, value / expense)};background:${colors[index]}"></i>`).join('')}</div>
         <ul class="ios-category-list">${rows.map(([label, value], index) => `<li><i style="background:${colors[index]}"></i><span>${escapeHtml(label)}</span><strong>${fmt(value)}</strong><small>${numberText(value / expense * 100)}%</small></li>`).join('')}</ul>` : '<p>За этот период расходов нет.</p>'}
       </section>
-      ${expenseTrendMarkup(bins, groupByMonth)}
-      <p class="ios-panel ios-notice">${uiIcon('transfer')}<span>Переводы между своими счетами учитываются отдельно от доходов и расходов.</span></p>`;
+      ${expenseTrendMarkup(analytics.selectedMonth)}
+      <p class="ios-panel ios-notice aos-expense-notice">${uiIcon('transfer')}<span>Переводы между своими счетами учитываются отдельно от доходов и расходов.</span></p>`;
   }
 
   function renderFinance() {
@@ -1875,7 +1943,7 @@
     `;
     bindCommon();
     $$('[data-finance-tab]').forEach(button => button.addEventListener('click', () => { financeTab = button.dataset.financeTab; renderFinance(); }));
-    $$('[data-ios-finance-period]').forEach(button => button.addEventListener('click', () => { financeOverviewPeriod = button.dataset.iosFinancePeriod; renderFinance(); }));
+    $$('[data-ios-finance-period]').forEach(button => button.addEventListener('click', () => { financeOverviewPeriod = button.dataset.iosFinancePeriod; if (financeOverviewPeriod === 'year') expenseChartPeriod = 'year'; else if (expenseChartPeriod === 'year') expenseChartPeriod = '7d'; renderFinance(); }));
 
     bindFinanceActions();
     bindExpenseTrend();

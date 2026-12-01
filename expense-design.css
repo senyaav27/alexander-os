@@ -1,0 +1,62 @@
+
+/* Reference-matched, scoped to finance overview. */
+.aos-expense-design,.aos-expense-structure,.aos-expense-notice {
+  --aos-chart-lime:#d1fa68; --aos-chart-ink:#f3f6f1; --aos-chart-muted:#b8c2b9;
+  --aos-chart-grid:#425044; --aos-chart-border:#435243; --aos-chart-base:#101a13;
+  box-sizing:border-box; border-radius:24px!important;
+  border:1px solid var(--aos-chart-border)!important;
+  color:var(--aos-chart-ink)!important;
+  box-shadow:inset 0 1px 5px #c5f7ad12,0 5px 16px #0003!important;
+  padding:clamp(15px,4.4vw,23px)!important;
+}
+.ios-panel.aos-expense-structure,.ios-panel.aos-expense-notice {
+  background:radial-gradient(ellipse at 2% 0%,#263d23 0%,transparent 55%),linear-gradient(145deg,#17271b,#101a13 58%,#14221a)!important;
+}
+.ios-panel.aos-expense-design {
+  background:radial-gradient(ellipse at 86% 13%,#749f282b 0%,transparent 40%),radial-gradient(ellipse at 0% 0%,#567b2945 0%,transparent 50%),linear-gradient(155deg,#1d321d,#0c160e 56%,#15251a)!important;
+}
+.ios-panel.aos-expense-design h2,.ios-panel.aos-expense-structure h2 {
+  color:var(--aos-chart-ink)!important;letter-spacing:-.035em;font-weight:750;
+  font-size:clamp(19px,5.1vw,25px);line-height:1.15;
+}
+.aos-expense-structure .ios-panel-heading>small {font-size:clamp(12px,3.8vw,17px);white-space:nowrap;color:var(--aos-chart-muted)!important}
+.aos-expense-structure .ios-stacked {height:13px;border-radius:20px;margin:12px 0 7px;gap:1px}
+.aos-expense-structure .ios-category-list {margin:8px 0 0}
+.aos-expense-structure .ios-category-list li {display:grid;grid-template-columns:9px minmax(0,1fr) auto minmax(43px,auto);gap:8px;padding:10px 0;font-size:clamp(12px,3.8vw,16px);border-color:#a6c1a32b;color:var(--aos-chart-ink)}
+.aos-expense-structure .ios-category-list li>i {height:9px;width:9px;border-radius:3px}
+.aos-expense-structure .ios-category-list li>strong {color:var(--aos-chart-ink)!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+.aos-expense-structure .ios-category-list li>small {font-size:.87em;color:var(--aos-chart-muted)!important;white-space:nowrap}
+.aos-trend-toolbar {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:15px}
+.aos-trend-period {display:flex;flex:0 1 auto;padding:3px;gap:2px;max-width:100%;border:1px solid #81977b50;background:#ffffff09;box-shadow:inset 0 0 6px #b7dc9f19;border-radius:30px}
+.aos-trend-period button {border:0!important;border-radius:25px!important;background:transparent!important;box-shadow:none!important;padding:7px clamp(9px,2.7vw,15px)!important;min-width:0!important;min-height:36px!important;color:var(--aos-chart-muted)!important;font-size:13px;font-weight:550;white-space:nowrap}
+.aos-trend-period button[aria-pressed="true"] {background:linear-gradient(140deg,#e1ff8a,#b8f34e)!important;color:#14220b!important;font-weight:800;box-shadow:0 2px 9px #bafa5130!important}
+.aos-trend-total {font-size:clamp(23px,6.6vw,34px);line-height:1.12;letter-spacing:-.04em;font-weight:800;color:var(--aos-chart-lime)!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.aos-trend-stats {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.94fr);align-items:center;gap:12px;margin:15px 0 7px}
+.aos-trend-peak,.aos-trend-average {display:flex;align-items:center;gap:9px;min-width:0}
+.aos-trend-peak {background:radial-gradient(ellipse at 0 0,#8ac33b2c,transparent 90%),#ffffff08;border:1px solid #9dbb735c;box-shadow:inset 0 0 9px #b2eb4830;border-radius:15px;padding:9px 10px}
+.aos-trend-peak>svg,.aos-trend-average>svg {width:23px;height:23px;flex:0 0 23px;color:var(--aos-chart-lime)}
+.aos-trend-average {padding-left:12px;border-left:1px solid #8a9e8850}
+.aos-trend-average>svg {color:var(--aos-chart-muted)}
+.aos-trend-peak>div,.aos-trend-average>div {display:grid;gap:2px;min-width:0}
+.aos-trend-stats b {font-weight:730;font-size:clamp(11px,3.35vw,15px);line-height:1.22;color:var(--aos-chart-ink)!important;overflow-wrap:anywhere}
+.aos-trend-stats small {font-size:clamp(10px,2.9vw,13px);line-height:1.24;color:var(--aos-chart-muted)!important;overflow-wrap:anywhere}
+.aos-trend-range {font-size:11px;color:var(--aos-chart-muted);text-align:right;margin:9px 0 0}
+.aos-trend-plot {position:relative;min-width:0}
+.aos-expense-design .expense-trend-chart {width:100%;height:auto;display:block;margin:2px 0 0;touch-action:pan-y;overflow:visible}
+.aos-trend-grid {fill:none;stroke:var(--aos-chart-grid);stroke-dasharray:2.5 4;stroke-width:.7}
+.aos-trend-baseline {fill:none;stroke:var(--aos-chart-grid);stroke-width:1}
+.aos-trend-axis {fill:var(--aos-chart-muted);font:10px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+.aos-trend-x {font-size:9.5px}
+.aos-trend-curve {fill:none;stroke:var(--aos-chart-lime);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 3px #c8ff6a55)}
+.aos-trend-guide {stroke:var(--aos-chart-lime);stroke-dasharray:4 4;stroke-width:1;opacity:.85}
+.aos-trend-dot {fill:var(--aos-chart-lime);stroke:var(--aos-chart-lime);stroke-width:1;filter:drop-shadow(0 0 5px #d1fa68aa)}
+.aos-trend-tip {fill:var(--aos-chart-base);stroke:var(--aos-chart-lime);stroke-width:.8}
+.aos-trend-tip-text {fill:var(--aos-chart-ink);font:650 10.5px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+.aos-trend-access {position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.aos-trend-access:focus-visible {width:calc(100% - 58px);height:22px;bottom:0;left:58px;opacity:1;pointer-events:auto;accent-color:var(--aos-chart-lime)}
+.aos-trend-selection {display:flex;justify-content:center;align-items:center;gap:8px;margin:0 auto;width:max-content;max-width:100%;padding:5px 12px;border-radius:18px;background:#a5e54e1e;color:var(--aos-chart-lime);font-size:12px;font-variant-numeric:tabular-nums}
+.aos-trend-selection strong {color:var(--aos-chart-lime)!important;font-weight:720}
+.ios-panel.aos-expense-notice {display:flex;gap:12px;align-items:center;color:var(--aos-chart-muted)!important;font-size:clamp(12px,3.8vw,15px);line-height:1.45}
+.aos-expense-notice>svg {flex:0 0 22px;width:22px;height:22px;color:var(--aos-chart-lime)!important}
+:root[data-theme="light"] :is(.aos-expense-design,.aos-expense-structure,.aos-expense-notice) {--aos-chart-lime:#477c16;--aos-chart-ink:#19271c;--aos-chart-muted:#4c6050;--aos-chart-grid:#c2d0c0;--aos-chart-border:#b4c8b2;--aos-chart-base:#f5faef;background:linear-gradient(145deg,#f6fbed,#e5f0e2)!important;box-shadow:0 3px 12px #253c1710!important}
+@media(max-width:350px){.aos-trend-toolbar{gap:7px}.aos-trend-period button{padding-inline:7px!important;font-size:12px}.aos-trend-stats{gap:7px}.aos-trend-average{padding-left:7px}.aos-trend-peak{padding:7px}.aos-trend-peak>svg,.aos-trend-average>svg{width:18px;height:18px;flex-basis:18px}}
