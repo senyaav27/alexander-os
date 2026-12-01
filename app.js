@@ -4673,7 +4673,7 @@ ${JSON.stringify(state, null, 2)}
       if (ok !== 'persisted-operation') saveState();
       closeModal();
       render();
-      toast(ok === 'persisted-operation' ? 'Сохранено на устройстве · Google Таблицы: ожидает проверки' : 'Сохранено');
+      if (!window.AlexanderSheetsConsumeNotice?.()) toast(ok === 'persisted-operation' ? 'Сохранено на устройстве' : 'Сохранено');
     } catch (error) {
       console.error(error);
       alert('Не удалось сохранить запись. Проверь данные.');

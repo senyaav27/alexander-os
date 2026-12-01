@@ -153,6 +153,60 @@
     return { connected, verifiedAt: lastVerifiedAt, current: localPersisted && connected && !!lastSynced && lastSynced === JSON.stringify(sheetPayload()) };
   };
 
+
+  // In-app iOS-style notices. These observe the verified sync lifecycle only.
+  let observedPayload = null, pendingNotice = null, noticeNode = null, noticeTimer = 0, lastLocalNotice = 0;
+  function showSyncNotice(title, message, kind) {
+    if (document.hidden || document.getElementById('lockScreen')?.hidden === false) return;
+    if (!noticeNode) {
+      noticeNode = document.createElement('button');
+      noticeNode.type = 'button';
+      noticeNode.className = 'aos-ios-sync-push';
+      noticeNode.setAttribute('aria-live', 'polite');
+      noticeNode.innerHTML = '<span class="aos-sync-push-icon"><img src="assets/home/imgIconSheets.svg" alt="" width="24" height="24"></span><span class="aos-sync-push-copy"><span class="aos-sync-push-heading"><span>GOOGLE ТАБЛИЦЫ</span><span>сейчас</span></span><strong></strong><span class="aos-sync-push-message"></span></span>';
+      noticeNode.addEventListener('click', () => { clearTimeout(noticeTimer); noticeNode?.remove(); noticeNode = null; });
+      document.body.appendChild(noticeNode);
+    }
+    noticeNode.dataset.kind = kind;
+    noticeNode.querySelector('strong').textContent = title;
+    noticeNode.querySelector('.aos-sync-push-message').textContent = message;
+    noticeNode.setAttribute('aria-label', title + '. ' + message + '. Нажми, чтобы скрыть.');
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { noticeNode?.remove(); noticeNode = null; }, kind === 'error' ? 5200 : kind === 'pending' ? 3500 : 2600);
+  }
+  function observeLocalSave() {
+    if (!localPersisted) return;
+    const fingerprint = JSON.stringify(sheetPayload());
+    if (observedPayload === null) { observedPayload = fingerprint; return; }
+    if (fingerprint === observedPayload) return;
+    observedPayload = fingerprint;
+    if (!cfg.spreadsheetId || !cfg.clientId) return;
+    pendingNotice = { fingerprint, state: 'pending', sheetId: cfg.spreadsheetId };
+    lastLocalNotice = Date.now();
+    const connected = window.AlexanderSheetsStatus().connected;
+    showSyncNotice('Сохранено на устройстве', connected ? 'Ожидает проверки записи' : 'Для синхронизации нужен вход в Google', 'pending');
+  }
+  window.AlexanderSheetsConsumeNotice = () => {
+    const handled = lastLocalNotice > 0 && Date.now() - lastLocalNotice < 1000;
+    lastLocalNotice = 0;
+    return handled;
+  };
+  function finishSyncNotice(fingerprint, kind, message) {
+    if (!pendingNotice || pendingNotice.sheetId !== cfg.spreadsheetId || pendingNotice.fingerprint !== fingerprint) return;
+    if (pendingNotice.state === kind) return;
+    pendingNotice.state = kind;
+    if (kind === 'success') {
+      pendingNotice = null;
+      showSyncNotice('Синхронизация завершена', 'Запись в таблице подтверждена', 'success');
+    } else {
+      showSyncNotice('Синхронизация не подтверждена', message || 'Открой Google Таблицы в приложении', 'error');
+    }
+  }
+  function onLocalFinanceChanged() {
+    observeLocalSave();
+    queueSync();
+  }
+
   function status(message, kind = '') {
     window.dispatchEvent(new Event('aos:sheets-status'));
     if (!statusNode) return;
@@ -276,6 +330,7 @@
       liveEnabled = false;
       needsLogin = true;
       status('Нажми «Войти через Google». Настройки уже сохранены.', 'error');
+      finishSyncNotice(JSON.stringify(sheetPayload()), 'error', 'Войди через Google повторно');
       return;
     }
     const tabs = activeTabs();
@@ -350,6 +405,7 @@
       lastVerifiedAt = syncedAt;
       const time = new Date(syncedAt).toLocaleString('ru-RU');
       status('Запись проверена: ' + time + '. ' + (cfg.includePlan ? 'Финансы и план.' : 'Финансы.') + retainedSummary(retainedRows), 'success');
+      finishSyncNotice(fingerprint, 'success');
     } catch (error) {
       lastSynced = '';
       if (/401|403|истёк/.test(error.message)) {
@@ -357,6 +413,7 @@
         needsLogin = true;
       }
       status((needsLogin ? 'Нажми «Войти через Google». ' : '') + 'Запись не подтверждена. ' + error.message, 'error');
+      finishSyncNotice(fingerprint, 'error', needsLogin ? 'Войди через Google повторно' : 'Открой настройки Google Таблиц');
     } finally {
       busy = false;
       if (statusNode) updateDialogActions();
@@ -370,6 +427,7 @@
       liveEnabled=false;
       needsLogin=true;
       status('Google просит обновить доступ. Один раз нажми «Войти через Google». Новые записи останутся в Alexander OS.', 'error');
+      finishSyncNotice(JSON.stringify(sheetPayload()), 'error', 'Войди через Google повторно');
       return;
     }
     clearTimeout(debounceTimer);
@@ -467,7 +525,8 @@
     });
     $('aosSyncCSV').addEventListener('click',csv);
     $('aosSyncDisconnect').addEventListener('click',()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken,()=>{});accessToken='';expiresAt=0;lastSynced='';lastVerifiedAt='';liveEnabled=false;status('Google отключён. Локальные данные не удалены.','success');});
-    window.addEventListener('aos-finance-changed',queueSync);
+    observedPayload = JSON.stringify(sheetPayload());
+    window.addEventListener('aos-finance-changed',onLocalFinanceChanged);
     // A finance change is emitted by the installed Storage.setItem safeguard,
     // so the update is scheduled automatically without the Refresh button.
 
