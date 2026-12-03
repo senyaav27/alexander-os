@@ -315,6 +315,7 @@
       return [normalized[0], ...normalized.slice(1).map(row => row.slice(0, 7))
         .sort((a, b) => safe(a[0]).localeCompare(safe(b[0])))];
     }
+    if(tab.title==='AOS_Операции'&&normalized.length)return [normalized[0],...normalized.slice(1).sort((a,b)=>safe(a[0]).localeCompare(safe(b[0])))];
     return normalized;
   }
 
@@ -378,6 +379,7 @@
         if(rows.length&&JSON.stringify(rows[0])!==JSON.stringify(tab.headers))throw Error('Заголовки «'+tab.title+'» отличаются. Синхронизация остановлена.');
       }
       const imported = planOperationMerge(data[operationIndex],operationRows.slice(1),previous[operationsTab.title]?.slice(1),checkpoint.sheetId===cfg.spreadsheetId?checkpoint.operationLocalIds:[]);
+      const accountsBeforeImport = data[accountsIndex];
       let retainedRows = 0;
       if(imported.length){
         if(typeof window.AlexanderSheetsImportOperations!=='function')throw Error('Обнови приложение до версии с импортом операций.');
@@ -412,7 +414,22 @@
         const safeFirstSync = !verified && incoming.slice(1).every(row => desiredById.get(row[0]) === rowKey(row));
         // Operations have already passed the per-ID three-way conflict check.
         const isOperations = tab.title === 'AOS_Операции';
-        if (!isOperations && !safeFirstSync && !same(incoming, verified) && !same(incoming, desired)) {
+        // Current balance is derived from base balance and transactions. Accept only
+        // consistent balances or a previously known balance when the account identity
+        // and base balance are unchanged. Never silently accept a changed base.
+        const derivedAccountsOnly = tab.title==='AOS_Счета' && incoming.length===desired.length
+          && incoming.slice(1).every(row=>{
+            const target=desired.slice(1).find(r=>r[0]===row[0]);
+            const old=accountsBeforeImport.find(r=>r[0]===row[0]);
+            const core=r=>r&&[r[0],r[1],r[2],r[3],r[5],r[6]];
+            if(!target||!same(core(row),core(target)))return false;
+            const related=operationRows.slice(1).filter(op=>op[6]===row[1]);
+            if(related.some(op=>typeof op[4]!=='number'||!Number.isFinite(op[4])||!['Доход','Расход'].includes(op[2])))return false;
+            const derived=Number(row[5])+related.reduce((sum,op)=>sum+(op[2]==='Доход'?op[4]:-op[4]),0);
+            return Number.isFinite(derived)&&typeof row[4]==='number'&&
+              (Math.abs(row[4]-derived)<0.005||(old&&same(core(row),core(old))&&Math.abs(row[4]-Number(old[4]))<0.005));
+          });
+        if (!isOperations && !derivedAccountsOnly && !safeFirstSync && !same(incoming, verified) && !same(incoming, desired)) {
           if (tab.title !== 'AOS_Счета') throw new Error('«' + tab.title + '» изменился вне приложения. Сверь данные в таблице перед повтором.');
           if (approvedAccounts?.sheetId !== cfg.spreadsheetId || !same(approvedAccounts.rows, existing)) {
             accountConflict = { sheetId: cfg.spreadsheetId, rows: existing };
