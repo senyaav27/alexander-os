@@ -39,7 +39,7 @@
   let liveEnabled = false, lastSynced = '', lastVerifiedAt = restoredCheckpoint.sheetId === cfg.spreadsheetId ? restoredCheckpoint.verifiedAt || '' : '', debounceTimer = 0, dialog, statusNode;
   let inMemoryFinance = null, localPersisted = true, dataStorageWarning = '';
   let needsLogin = false, lastRetainedRows = 0;
-  const retainedSummary = count => count ? ' Записей только в таблице: ' + count + '. Они сохранены в таблице.' : '';
+  const retainedSummary = count => count ? ' Импортировано операций: ' + count + '.' : '';
   let syncAgain = false;
   // When app.js saves financial data, verify durable storage. On QuotaExceeded,
   // retry without old undo snapshots (history ONLY). Never delete live records.
@@ -323,6 +323,26 @@
       .map(row => Array.from({ length: width }, (_, index) => row[index] ?? ''));
   }
 
+  function planOperationMerge(localRows, remoteRows, checkpointRows, knownLocalIds) {
+  const map=rows=>{const out=new Map();for(const row of rows||[]){const id=String(row[0]??'').trim();if(!id||out.has(id)||id!==String(row[0]))throw Error('Пустой или повторяющийся ID операции.');out.set(id,row);}return out;};
+  const local=map(localRows), remote=map(remoteRows), previous=map(checkpointRows||[]), known=new Set(knownLocalIds||[]);
+  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const imports=[];
+  for(const [id,row] of remote){
+    if(!local.has(id)){
+      if(known.has(id))throw Error('Операция удалена на устройстве. Проверь конфликт удаления: '+id);
+      imports.push(row);continue;
+    }
+    const l=local.get(id), p=previous.get(id);
+    if(eq(l,row))continue;
+    if(p&&eq(row,p))continue;
+    if(p&&eq(l,p)){imports.push(row);continue;}
+    throw Error('Конфликт изменений операции '+id+'. Данные не перезаписаны.');
+  }
+  for(const [id] of local)if(!remote.has(id)&&previous.has(id))throw Error('Операция удалена в таблице: '+id+'. Проверь конфликт удаления.');
+  return imports;
+}
+
   async function sync(force = false, audit = false, approvedAccounts = null) {
     if (busy) { syncAgain = true; return; }
     if (!localPersisted) { status('Синхронизация приостановлена: устройство не подтвердило сохранение.', 'error'); return; }
@@ -334,8 +354,8 @@
       return;
     }
     const tabs = activeTabs();
-    const data = sheetPayload();
-    const fingerprint = JSON.stringify(data);
+    let data = sheetPayload();
+    let fingerprint = JSON.stringify(data);
     if (!force && !audit && fingerprint === lastSynced) return;
     busy = true;
     status('Проверяем состояние таблицы…');
@@ -347,7 +367,24 @@
       const syncedAt = new Date().toISOString();
       const checkpoint = read(CHECKPOINT_KEY);
       const previous = checkpoint.sheetId === cfg.spreadsheetId ? (checkpoint.tabs || {}) : {};
+      // Re-read local state after the network request: a local edit may have occurred.
+      data = sheetPayload();
+      const operationIndex = tabs.findIndex(t=>t.title==='AOS_Операции');
+      const accountsIndex = tabs.findIndex(t=>t.title==='AOS_Счета');
+      const operationsTab = tabs[operationIndex], accountsTab = tabs[accountsIndex];
+      const operationRows = normalizedRows(before[operationIndex]?.values||[],operationsTab.headers.length);
+      const accountRows = normalizedRows(before[accountsIndex]?.values||[],accountsTab.headers.length);
+      for(const [tab, rows] of [[operationsTab,operationRows],[accountsTab,accountRows]]) {
+        if(rows.length&&JSON.stringify(rows[0])!==JSON.stringify(tab.headers))throw Error('Заголовки «'+tab.title+'» отличаются. Синхронизация остановлена.');
+      }
+      const imported = planOperationMerge(data[operationIndex],operationRows.slice(1),previous[operationsTab.title]?.slice(1),checkpoint.sheetId===cfg.spreadsheetId?checkpoint.operationLocalIds:[]);
       let retainedRows = 0;
+      if(imported.length){
+        if(typeof window.AlexanderSheetsImportOperations!=='function')throw Error('Обнови приложение до версии с импортом операций.');
+        retainedRows = window.AlexanderSheetsImportOperations(imported,accountRows.slice(1));
+        data = sheetPayload();
+      }
+      fingerprint = JSON.stringify(data);
       const updates = tabs.map((tab, index) => {
         const existing = normalizedRows(before[index]?.values || [], tab.headers.length);
         if (existing.length && JSON.stringify(existing[0]) !== JSON.stringify(tab.headers))
@@ -358,7 +395,7 @@
           throw new Error('В «' + tab.title + '» обнаружены пустые или повторяющиеся ID.');
         const localIds = new Set(ids);
         const remoteOnly = existing.slice(1).filter(row => !localIds.has(safe(row[0]).trim()));
-        const retainRemote = tab.title === 'AOS_Операции';
+        const retainRemote = false;
         if (remoteOnly.length && !retainRemote)
           throw new Error('В «' + tab.title + '» есть записи вне локальной копии. Синхронизация остановлена для защиты таблицы.');
         const values = [tab.headers, ...data[index].map(row => tab.title === 'AOS_Счета' ? [...row.slice(0, 7), syncedAt] : row)];
@@ -373,7 +410,9 @@
         const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
         const desiredById = new Map(desired.slice(1).map(row => [row[0], rowKey(row)]));
         const safeFirstSync = !verified && incoming.slice(1).every(row => desiredById.get(row[0]) === rowKey(row));
-        if (!safeFirstSync && !same(incoming, verified) && !same(incoming, desired)) {
+        // Operations have already passed the per-ID three-way conflict check.
+        const isOperations = tab.title === 'AOS_Операции';
+        if (!isOperations && !safeFirstSync && !same(incoming, verified) && !same(incoming, desired)) {
           if (tab.title !== 'AOS_Счета') throw new Error('«' + tab.title + '» изменился вне приложения. Сверь данные в таблице перед повтором.');
           if (approvedAccounts?.sheetId !== cfg.spreadsheetId || !same(approvedAccounts.rows, existing)) {
             accountConflict = { sheetId: cfg.spreadsheetId, rows: existing };
@@ -386,9 +425,23 @@
         values.push(...remoteOnly);
         return { range: quote(tab.title) + '!A1', majorDimension: 'ROWS', values };
       });
-      status('Записываем данные в Google Таблицы…');
-      await googleApi('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: updates }) });
-      const verified = await googleApi('/values:batchGet?' + query);
+      // Do not rewrite tabs whose content is already identical. Ignore account update timestamps.
+      const changed = updates.filter((update,index)=>{
+        const tab=tabs[index];
+        return JSON.stringify(comparisonRows(tab,before[index]?.values||[]))!==JSON.stringify(comparisonRows(tab,update.values));
+      });
+      // For unchanged tabs, verify against the exact already-read rows (including timestamps).
+      updates.forEach((update,index)=>{
+        if(!changed.includes(update))update.values=normalizedRows(before[index]?.values||[],tabs[index].headers.length);
+      });
+      if(changed.length){
+        // Recheck the remote snapshot and local fingerprint just before writing.
+        const fresh=await googleApi('/values:batchGet?'+query);
+        if(JSON.stringify(fresh.valueRanges||[])!==JSON.stringify(before)||JSON.stringify(sheetPayload())!==fingerprint)throw Error('Данные изменились во время проверки. Повтори синхронизацию.');
+        status('Записываем данные в Google Таблицы…');
+        await googleApi('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: changed }) });
+      }
+      const verified = changed.length ? await googleApi('/values:batchGet?' + query) : current;
       tabs.forEach((tab, index) => {
         const width = tab.headers.length;
         const actual = normalizedRows(verified.valueRanges?.[index]?.values || [], width);
@@ -397,7 +450,7 @@
           throw new Error('Google вернул отличающиеся данные в «' + tab.title + '». Запись не подтверждена.');
       });
       const verifiedTabs = Object.fromEntries(tabs.map((tab, index) => [tab.title, comparisonRows(tab, updates[index].values)]));
-      try { localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ sheetId: cfg.spreadsheetId, verifiedAt: syncedAt, tabs: { ...previous, ...verifiedTabs } })); }
+      try { localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ sheetId: cfg.spreadsheetId, verifiedAt: syncedAt, operationLocalIds: data[operationIndex].map(row=>safe(row[0])), tabs: { ...previous, ...verifiedTabs } })); }
       catch { throw new Error('Запись прочитана, но устройство не сохранило контрольную копию.'); }
       accountConflict = null;
       lastSynced = fingerprint;
@@ -496,7 +549,7 @@
           <div class="aos-sync-fields">
             <button type="button" id="aosSyncCSV">Скачать CSV</button>
             <button type="button" id="aosSyncDisconnect" hidden>Отключить Google</button>
-            <p>После входа данные обновляются автоматически, пока приложение открыто. Если доступ истечёт, понадобится повторный вход. Записи сохраняются на устройстве.</p>
+            <p>После входа операции загружаются из таблицы при открытии и обновлении, автоматически проверяются раз в минуту. При конфликте изменения не перезаписываются. Если доступ истечёт, войди повторно.</p>
           </div>
         </details>
       </div>`;
@@ -532,12 +585,16 @@
 
     window.addEventListener('aos-finance-updated',queueSync);
     window.addEventListener('storage',e=>{if(e.key===STATE_KEY){inMemoryFinance=null;queueSync();}});
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueSync();});
-    window.addEventListener('pageshow',queueSync);
-    window.addEventListener('online',queueSync);
-    // Every hour, verify the Google copy even when local data has not changed.
-    // iOS suspends timers when the PWA is closed or backgrounded.
-    setInterval(()=>{if(liveEnabled&&!document.hidden)sync(false,true);},60*60*1000);
+    let lastRemoteAudit=0;
+    function auditRemote(){
+      if(!liveEnabled||document.hidden||busy||!localPersisted||Date.now()-lastRemoteAudit<15000)return;
+      lastRemoteAudit=Date.now();sync(false,true);
+    }
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)auditRemote();});
+    window.addEventListener('pageshow',auditRemote);
+    window.addEventListener('online',auditRemote);
+    // Poll while open and authenticated; iOS suspends background timers.
+    setInterval(auditRemote,60000);
     setInterval(queueSync,7000);
     window.dispatchEvent(new Event('aos:sheets-status'));
   }

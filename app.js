@@ -461,6 +461,38 @@
     $('meta[name="theme-color"]')?.setAttribute('content', themeColors[state.profile.theme] || themeColors.emerald);
   }
 
+
+  // Apply validated Google operation changes to the real app state, not just storage.
+  function buildSheetTransactions(current, accountRows, rows, trash){
+  const out=current.map(t=>({...t})), ids=new Map(out.map((t,i)=>[String(t.id),i]));
+  const deleted=new Set((trash||[]).filter(t=>t.collection==='transactions').map(t=>String(t.item?.id)));
+  for(const row of rows){
+    const [id,date,kind,title,amount,category,accountName,necessity,scope,createdAt]=row;
+    if(deleted.has(String(id)))throw Error('Операция находится в корзине устройства: '+id);
+    if(typeof id!=='string'||!id.trim()||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||!['Доход','Расход'].includes(kind)||typeof title!=='string'||!title.trim()||typeof amount!=='number'||!Number.isFinite(amount)||amount<=0||typeof category!=='string'||!category.trim()||typeof accountName!=='string'||!accountName.trim()||typeof createdAt!=='string'||!Number.isFinite(Date.parse(createdAt)))throw Error('Проверь поля операции '+id+' в Google Таблицах.');
+    const matches=accountRows.remote.filter(a=>String(a[1])===accountName);
+    const local=accountRows.local.filter(a=>a.name===accountName);
+    if(matches.length!==1||local.length!==1||String(matches[0][0])!==String(local[0].id))throw Error('Не удалось однозначно сопоставить счёт операции '+id+'.');
+    const index=ids.get(id);
+    const item={notes:'',projectId:'',...(index===undefined?{}:out[index]),id,date,type:kind==='Доход'?'income':'expense',title,amount,category,accountId:local[0].id,necessity:String(necessity??''),scope:String(scope??''),createdAt};
+    if(index===undefined){ids.set(id,out.length);out.push(item);}else out[index]=item;
+  }
+  return out;
+}
+  window.AlexanderSheetsImportOperations = (rows, remoteAccounts) => {
+    if (!rows.length) return 0;
+    if (modal.open) throw Error('Заверши редактирование операции перед синхронизацией.');
+    const previousState=state;
+    const transactions=buildSheetTransactions(state.transactions,{local:state.accounts,remote:remoteAccounts},rows,state.trash);
+    state={...state,transactions,accounts:state.accounts.map(a=>({...a})),history:[...(state.history||[])]};
+    if(!saveState({label:'Импорт операций Google Sheets',snapshot:false})){
+      state=previousState;
+      throw Error('Не удалось сохранить импорт на устройстве. Таблица не изменена.');
+    }
+    render();
+    return rows.length;
+  };
+
   function collectionTitle(collection) {
     return ({
       tasks: 'Задача', transactions: 'Операция', obligations: 'Платёж', projects: 'Проект',
@@ -4845,7 +4877,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=14.3.0');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.1.25-sheets-pull');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
