@@ -1,8 +1,8 @@
-const CACHE = 'alexander-os-redesign-2-0-22-locked';
+const CACHE = 'alexander-os-redesign-2-0-23-home-google';
 const ASSETS = [
   './',
   './index.html',
-  './redesign.css?v=2.0.11',
+  './redesign.css?v=2.0.12',
   './assets/redesign/europe.webp',
   './assets/redesign/gift.webp',
   './assets/redesign/macbook.webp',
@@ -22,7 +22,7 @@ const ASSETS = [
   './app.js?v=2.0-weight-auto',
   './brand-theme.css?v=15.8.0-home2',
   './iphone-interface.css?v=2.0-goals',
-  './brand-sheets.js?v=2.0-locked-settings',
+  './brand-sheets.js?v=2.0-home-google',
   './assets/home/imgA.svg',
   './assets/home/imgIconEye.svg',
   './assets/home/imgIconPlus.svg',
