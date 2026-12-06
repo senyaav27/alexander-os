@@ -33,16 +33,28 @@
     accountTransfers: Array.isArray(s?.accountTransfers) ? s.accountTransfers : [],
     obligations: Array.isArray(s?.obligations) ? s.obligations : []
   });
-  let cfg = read(SETTINGS_KEY);
+  const DEFAULT_CONNECTION = Object.freeze({
+    clientId: '596257948248-e9odkbdc8v6kbjmgnob671ci3nr3hj2p.apps.googleusercontent.com',
+    spreadsheetId: '10s5KwOTc6tY5NwgD737IpDPo0yKfEM_tkqXQaGJJFeU',
+    goalsSpreadsheetId: '11G95k5trPLeVuTjhoWDCmPE5V1bdDsZ-IDe30kbb374',
+    includePlan: true
+  });
+  function connectionDefaults(saved) {
+    return {
+      clientId: typeof saved.clientId === 'string' && saved.clientId.trim() ? saved.clientId.trim() : DEFAULT_CONNECTION.clientId,
+      spreadsheetId: typeof saved.spreadsheetId === 'string' && saved.spreadsheetId.trim() ? saved.spreadsheetId.trim() : DEFAULT_CONNECTION.spreadsheetId,
+      goalsSpreadsheetId: typeof saved.goalsSpreadsheetId === 'string' && saved.goalsSpreadsheetId.trim() ? saved.goalsSpreadsheetId.trim() : DEFAULT_CONNECTION.goalsSpreadsheetId,
+      includePlan: typeof saved.includePlan === 'boolean' ? saved.includePlan : DEFAULT_CONNECTION.includePlan
+    };
+  }
+  let cfg = connectionDefaults(read(SETTINGS_KEY));
   const restoredCheckpoint = read(CHECKPOINT_KEY);
-  const DEFAULT_SPREADSHEET = '10s5KwOTc6tY5NwgD737IpDPo0yKfEM_tkqXQaGJJFeU';
-  if (!cfg.spreadsheetId) cfg.spreadsheetId = DEFAULT_SPREADSHEET;
   let accessToken = '', expiresAt = 0, tokenClient = null, busy = false;
   let liveEnabled = false, lastSynced = '', lastVerifiedAt = restoredCheckpoint.sheetId === cfg.spreadsheetId ? restoredCheckpoint.verifiedAt || '' : '', debounceTimer = 0, dialog, statusNode;
   let inMemoryFinance = null, localPersisted = true, dataStorageWarning = '';
   let needsLogin = false, lastRetainedRows = 0;
   const retainedSummary = count => count ? ' Импортировано операций: ' + count + '.' : '';
-  let syncAgain = false, authorizing = false;
+  let syncAgain = false, authorizing = false, lastFailedFingerprint = '';
   // When app.js saves financial data, verify durable storage. On QuotaExceeded,
   // retry without old undo snapshots (history ONLY). Never delete live records.
   // The original app.js silently catches storage errors and keeps a temporary copy.
@@ -167,7 +179,7 @@
 
   window.AlexanderSheetsReadModels = () => {
     if (readModels.sheetId !== cfg.spreadsheetId) return {};
-    return {...readModels,ai:Array.isArray(readModels.ai) ? readModels.ai.filter(isPersonalSheetResult) : undefined};
+    return {...readModels,goals:readModels.goalsSheetId === cfg.goalsSpreadsheetId ? readModels.goals : undefined,ai:Array.isArray(readModels.ai) ? readModels.ai.filter(isPersonalSheetResult) : undefined};
   };
 
   function checkedReadRows(result, headers) {
@@ -191,8 +203,8 @@
     const sheetId = cfg.spreadsheetId;
     const token = accessToken;
     const goalsSheetId = cfg.goalsSpreadsheetId;
-    if (!liveEnabled || !navigator.onLine || readModelsRequest?.token === token) return;
-    const request = { token };
+    if (!liveEnabled || !navigator.onLine || (readModelsRequest?.token === token && readModelsRequest?.sheetId === sheetId && readModelsRequest?.goalsSheetId === goalsSheetId)) return;
+    const request = { token, sheetId, goalsSheetId };
     readModelsRequest = request;
     const valuePath = (tab,columns) => '/values:batchGet?' + new URLSearchParams({ranges:quote(tab) + '!' + columns,valueRenderOption:'FORMATTED_VALUE'});
     Promise.allSettled([
@@ -209,6 +221,7 @@
         goalsError: goals.status !== 'fulfilled',
         aiError: ai.status !== 'fulfilled'
       };
+      renderReadModelStatus();
       if (JSON.stringify(previous) === JSON.stringify(readModels)) return;
       try { localStorage.setItem(READ_MODELS_KEY,JSON.stringify(readModels)); } catch (_) {}
       window.dispatchEvent(new Event('aos:sheets-read-models'));
@@ -285,10 +298,20 @@
     updateDialogActions();
     const current = window.AlexanderSheetsStatus();
     $('aosSyncPending').textContent = current.pending ? 'Есть изменения, ожидающие подтверждения' : '';
+    renderReadModelStatus();
     $('aosSyncLast').textContent = current.verifiedAt
       ? 'Последняя успешная синхронизация: ' + new Date(current.verifiedAt).toLocaleString('ru-RU')
       : 'Успешных синхронизаций пока нет';
     window.dispatchEvent(new Event('aos:sheets-status'));
+  }
+  function renderReadModelStatus() {
+    const node=$('aosReadModelStatus');
+    if(!node)return;
+    const model=window.AlexanderSheetsReadModels();
+    if(!liveEnabled || !accessToken || Date.now()>=expiresAt){node.textContent='';return;}
+    const goals = !cfg.goalsSpreadsheetId ? 'не подключены' : model.goalsSheetId !== cfg.goalsSpreadsheetId ? 'проверяются' : model.goalsError ? 'ошибка чтения' : Array.isArray(model.goals) ? 'прочитаны ('+model.goals.length+')' : 'проверяются';
+    const ai = model.aiError ? 'ошибка чтения' : Array.isArray(model.ai) ? 'прочитаны ('+model.ai.length+')' : 'проверяются';
+    node.textContent='Цели 2027: '+goals+' · AI-результаты: '+ai;
   }
   function connectionInputs() {
     const clientId = $('aosGoogleClient').value.trim();
@@ -321,11 +344,11 @@
     const changed = targetChanged || includePlan !== Boolean(cfg.includePlan) || goalsSpreadsheetId !== (cfg.goalsSpreadsheetId || '');
     if (busy && changed) throw new Error('Дождись окончания текущей синхронизации.');
     if (targetChanged) {
-      accessToken = ''; expiresAt = 0; liveEnabled = false; lastSynced = ''; lastVerifiedAt = '';
+      accessToken = ''; expiresAt = 0; liveEnabled = false; lastSynced = ''; lastVerifiedAt = ''; lastFailedFingerprint = '';
     }
     if (targetChanged || !includePlan) goalConflict = null;
     cfg = { clientId, spreadsheetId, includePlan, goalsSpreadsheetId };
-    if (changed) {
+    if (changed || JSON.stringify(read(SETTINGS_KEY)) !== JSON.stringify(cfg)) {
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg)); }
       catch { dataStorageWarning = 'Настройки Google не сохранились на устройстве.'; }
     }
@@ -417,6 +440,20 @@
     return normalized;
   }
 
+  // Only column C of explicitly automatic local goals is derived from the
+  // financial ledger. Compare the remaining fields for conflict detection.
+  // Actual values are still used for writes, readback, and checkpoints.
+  function goalConflictProjection(rows, autoIds) {
+    if (!Array.isArray(rows)) return rows;
+    return rows.map((row,index) => index > 0 && autoIds.has(safe(row[0])) &&
+      typeof row[2] === 'number' && Number.isFinite(row[2])
+      ? row.map((v,i) => i === 2 ? '__derived_financial_progress__' : v) : row);
+  }
+  function goalConflictInputs(incoming, desired, verified, goals) {
+    const autoIds = new Set((goals || []).filter(g => ['capital','monthlyIncome'].includes(g.autoSource)).map(g => safe(g.id)));
+    return [incoming,desired,verified].map(rows=>goalConflictProjection(rows,autoIds));
+  }
+
   function normalizedRows(rows, width) {
     return rows.filter(row => row.some(value => safe(value).trim()))
       .map(row => Array.from({ length: width }, (_, index) => row[index] ?? ''));
@@ -472,7 +509,7 @@
     const tabs = activeTabs();
     let data = sheetPayload();
     let fingerprint = JSON.stringify(data);
-    if (!force && !audit && fingerprint === lastSynced) return;
+    if (!force && !audit && (fingerprint === lastSynced || fingerprint === lastFailedFingerprint)) return;
     busy = true;
     status('Проверяем состояние таблицы…');
     try {
@@ -533,10 +570,13 @@
         const incoming = comparisonRows(tab, existing);
         const desired = comparisonRows(tab, values);
         const verified = checkpointRows;
+        const [conflictIncoming, conflictDesired, conflictVerified] = incomingGoals
+          ? goalConflictInputs(incoming, desired, verified, read(STATE_KEY).goals)
+          : [incoming, desired, verified];
         const rowKey = row => JSON.stringify(row);
         const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-        const desiredById = new Map(desired.slice(1).map(row => [row[0], rowKey(row)]));
-        const safeFirstSync = !verified && incoming.slice(1).every(row => desiredById.get(row[0]) === rowKey(row));
+        const desiredById = new Map(conflictDesired.slice(1).map(row => [row[0], rowKey(row)]));
+        const safeFirstSync = !conflictVerified && conflictIncoming.slice(1).every(row => desiredById.get(row[0]) === rowKey(row));
         // Operations have already passed the per-ID three-way conflict check.
         const isOperations = tab.title === 'AOS_Операции';
         // Current balance is derived from base balance and transactions. Accept only
@@ -554,8 +594,8 @@
             return Number.isFinite(derived)&&typeof row[4]==='number'&&
               (Math.abs(row[4]-derived)<0.005||(old&&same(core(row),core(old))&&Math.abs(row[4]-Number(old[4]))<0.005));
           });
-        const convergedChanges = safeRemoteTransition(incoming, desired, verified);
-        if (!isOperations && !derivedAccountsOnly && !safeFirstSync && !convergedChanges && !same(incoming, verified) && !same(incoming, desired)) {
+        const convergedChanges = safeRemoteTransition(conflictIncoming, conflictDesired, conflictVerified);
+        if (!isOperations && !derivedAccountsOnly && !safeFirstSync && !convergedChanges && !same(conflictIncoming, conflictVerified) && !same(conflictIncoming, conflictDesired)) {
           if (incomingGoals) {
             if (!goalApproved || remoteOnly.length) reportGoalConflict();
             try { localStorage.setItem('aos_goals_before_sheet_write_' + cfg.spreadsheetId, JSON.stringify({at:syncedAt,rows:existing})); }
@@ -621,6 +661,7 @@
       catch { throw new Error('Запись прочитана, но устройство не сохранило контрольную копию.'); }
       accountConflict = null;
       lastSynced = fingerprint;
+      lastFailedFingerprint = '';
       lastRetainedRows = retainedRows;
       lastVerifiedAt = syncedAt;
       const time = new Date(syncedAt).toLocaleString('ru-RU');
@@ -628,6 +669,7 @@
       finishSyncNotice(fingerprint, 'success');
     } catch (error) {
       lastSynced = '';
+      lastFailedFingerprint = fingerprint;
       if (/401|403|истёк/.test(error.message)) {
         liveEnabled = false;
         needsLogin = true;
@@ -738,6 +780,7 @@
         <div class="aos-sync-state" id="aosSyncStatus" role="status" aria-live="polite"></div>
         <p id="aosSyncLast" class="aos-sync-status-line"></p>
         <p id="aosSyncPending" class="aos-sync-status-line"></p>
+        <p id="aosReadModelStatus" class="aos-sync-status-line" aria-live="polite"></p>
         <details id="aosSyncSettings" class="aos-sync-details">
           <summary>Настройки подключения</summary>
           <div class="aos-sync-fields">
