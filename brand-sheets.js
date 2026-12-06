@@ -290,7 +290,7 @@
     const sameTarget = clientId === cfg.clientId && spreadsheetId === cfg.spreadsheetId;
     const connected = sameTarget && liveEnabled && accessToken && Date.now() < expiresAt;
     $('aosSyncLogin').hidden = Boolean(connected);
-    $('aosSyncLogin').disabled = busy || authorizing;
+    $('aosSyncLogin').disabled = busy || authorizing || Boolean(gisLoading);
     $('aosSyncNow').hidden = !connected;
     $('aosSyncNow').disabled = busy || authorizing;
     $('aosSyncDisconnect').hidden = !accessToken;
@@ -315,21 +315,33 @@
       catch { dataStorageWarning = 'Настройки Google не сохранились на устройстве.'; }
     }
   }
-  async function ensureGIS() {
-    if (window.google?.accounts?.oauth2) return;
-    await new Promise((resolve, reject) => {
+  let gisLoading;
+  function ensureGIS() {
+    if (window.google?.accounts?.oauth2) return Promise.resolve();
+    if (gisLoading) return gisLoading;
+    gisLoading = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = 'https://accounts.google.com/gsi/client';
       script.async = true;
       script.onload = resolve;
-      script.onerror = () => reject(new Error('Google Identity Services не загружен. Проверь интернет.'));
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('Не удалось загрузить вход Google. Проверь интернет.'));
+      };
       document.head.appendChild(script);
-    });
-    if (!window.google?.accounts?.oauth2) throw new Error('Google Identity Services недоступен.');
+    }).then(() => {
+      if (!window.google?.accounts?.oauth2) throw new Error('Вход Google недоступен.');
+    }).finally(() => { gisLoading = null; updateDialogActions(); });
+    updateDialogActions();
+    return gisLoading;
   }
   async function login() {
     fromInputs();
-    await ensureGIS();
+    if (!window.google?.accounts?.oauth2) {
+      await ensureGIS();
+      status('Google готов. Нажми «Подключить Google», чтобы открыть окно входа.');
+      return;
+    }
     status('Подключение к Google… После входа обновление данных будет автоматическим.');
     await new Promise((resolve,reject) => {
       try {
@@ -629,15 +641,18 @@
     $('aosSyncTools').open = false;
     updateDialogActions();
     if (!dialog.open) dialog.showModal();
+    if (cfg.clientId && navigator.onLine && !window.google?.accounts?.oauth2) {
+      ensureGIS().catch(error => { if (dialog.open) status(error.message,'error'); });
+    }
     if (busy) return;
     const details = window.AlexanderSheetsStatus();
-    const last = details.verifiedAt ? ' Последняя проверенная запись: ' + new Date(details.verifiedAt).toLocaleString('ru-RU') + '.' + retainedSummary(lastRetainedRows) : '';
+    const last = retainedSummary(lastRetainedRows).trim();
     if (needsLogin || cfg.clientId && !details.connected) {
-      status('Нажми «Подключить Google». Настройки уже сохранены.' + last);
+      status('Нажми «Подключить Google». Настройки уже сохранены.');
     } else if (statusNode.dataset.kind === 'error') {
       return;
     } else if (details.verifiedAt) {
-      status(details.current ? last.trim() : 'Текущие изменения ещё не подтверждены.' + last, details.current ? 'success' : '');
+      status(details.current ? (last || 'Данные подтверждены.') : 'Текущие изменения ещё не подтверждены.', details.current ? 'success' : '');
     } else if (details.connected) {
       if (statusNode.dataset.kind !== 'error') status('Доступ получен. Подтверждения записи пока нет.');
     } else {

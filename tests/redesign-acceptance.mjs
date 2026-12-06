@@ -235,8 +235,30 @@ try {
       assert.equal(await page.locator('.nav-item').count(),4);
     }
   }
+  await page.evaluate(() => {
+    const store = JSON.parse(localStorage.alexander_os_v1);
+    const sample = store.transactions[0];
+    for (let i = 0; i < 1000; i++) store.transactions.push({...sample,id:'large-'+i,title:'Нагрузка '+i,amount:1});
+    localStorage.alexander_os_v1 = JSON.stringify(store);
+  });
+  await page.reload();
+  await nav('finance');
+  await fin('operations');
+  assert.equal(await page.locator('[data-a2-operation]').count(),40);
+  await page.locator('#a2MoreOperations').click();
+  assert.equal(await page.locator('[data-a2-operation]').count(),80);
+  await page.locator('#a2Search').fill('Нагрузка 999');
+  assert.equal(await page.locator('[data-a2-operation]').count(),1);
+  await page.locator('#a2Search').fill('');
+  await page.evaluate(() => window.scrollTo(0,document.body.scrollHeight));
+  await nav('dashboard');
+  assert.equal(await page.evaluate(() => window.scrollY),0);
+  await nav('assistant');
+  await page.locator('.a2-insight-link').click();
+  await wait('.a2-ai-details');
+  await page.locator('#modalClose').click();
   assert.deepEqual(errors,[]);
-  const summary={screens:13,viewport:'402 × 874 Chromium mobile',warmFcpMs:warm,offlineReload:true,uncaughtErrors:errors,transactions:6,transfers:1,formulaWriteBlocked:true,profileTheme:true,popupCloseRecovery:true,viewportWidths:[320,390,402,430]};
+  const summary={screens:13,viewport:'402 × 874 Chromium mobile',warmFcpMs:warm,offlineReload:true,uncaughtErrors:errors,transactions:6,transfers:1,formulaWriteBlocked:true,profileTheme:true,popupCloseRecovery:true,viewportWidths:[320,390,402,430],largeHistory:1000};
   await writeFile(folder+'/qa.json',JSON.stringify(summary,null,2));
   console.log(summary);
 } finally {await browser.close();}

@@ -106,11 +106,16 @@
 
   function recalculateAccountBalances(target = state) {
     if (!target?.accounts) return target;
-    target.accounts.forEach(account => {
-      if (!Number.isFinite(Number(account.baseBalance))) account.baseBalance = Number(account.balance || 0) - accountLedgerDelta(target, account.id);
+    const deltas = new Map();
+    for (const transaction of target.transactions || []) {
+      deltas.set(transaction.accountId,(deltas.get(transaction.accountId) || 0) + transactionDelta(transaction));
+    }
+    for (const account of target.accounts) {
+      const delta = deltas.get(account.id) || 0;
+      if (!Number.isFinite(Number(account.baseBalance))) account.baseBalance = Number(account.balance || 0) - delta;
       account.baseBalance = Number(account.baseBalance || 0);
-      account.balance = account.baseBalance + accountLedgerDelta(target, account.id);
-    });
+      account.balance = account.baseBalance + delta;
+    }
     return target;
   }
 
@@ -3840,9 +3845,13 @@
   function switchScreen(screen) {
     if (screen === 'life') lifeReturnScreen = currentScreen === 'growth' ? 'growth' : 'tasks';
     setFloatingAddVisible(false);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (currentScreen === screen && app.firstElementChild) {
+      window.scrollTo({top:0,behavior:'instant'});
+      return;
+    }
     currentScreen = screen;
     render();
+    window.scrollTo({top:0,behavior:'instant'});
   }
 
   function toast(message) {
@@ -4941,7 +4950,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-redesign');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-polish');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
@@ -4970,7 +4979,7 @@ ${JSON.stringify(state, null, 2)}
 
   // Presentation for the four primary screens. Existing forms and ledger remain the write path.
   const redesign = {
-    capital: 'net', query: '', operation: 'all', goalFilter: 'all', archive: 'all',
+    capital: 'net', query: '', operation: 'all', operationLimit: 40, goalFilter: 'all', archive: 'all',
     forecast: '3'
   };
   const esc = escapeHtml;
@@ -5048,14 +5057,23 @@ ${JSON.stringify(state, null, 2)}
   }
 
   function rOperationList(a) {
-    const accountName = id => state.accounts.find(account => account.id === id)?.name || '';
-    const source = [...state.transactions.map(tx => ({...tx, account: accountName(tx.accountId), label: categoryLabel(tx.category)})),
-      ...(state.accountTransfers || []).map(tx => ({...tx, type:'transfer', title:tx.note || 'Перевод между счетами', account:[accountName(tx.fromAccountId) || tx.fromName,accountName(tx.toAccountId) || tx.toName].filter(Boolean).join(' → ')}))]
-      .filter(tx => dateInRange(tx.date,a.monthStart,a.monthEnd) && (redesign.operation === 'all' || tx.type === redesign.operation) &&
-        `${tx.title || ''} ${tx.label || ''} ${tx.account}`.toLocaleLowerCase('ru').includes(redesign.query.trim().toLocaleLowerCase('ru')))
+    const accountNames = new Map(state.accounts.map(account => [account.id,account.name]));
+    const accountName = id => accountNames.get(id) || '';
+    const start = localISO(a.monthStart), end = localISO(a.monthEnd);
+    const inPeriod = tx => tx.date >= start && tx.date <= end;
+    const selected = redesign.operation;
+    const query = redesign.query.trim().toLocaleLowerCase('ru');
+    const transactions = selected === 'transfer' ? [] : state.transactions
+      .filter(tx => inPeriod(tx) && (selected === 'all' || selected === tx.type))
+      .map(tx => ({...tx,account:accountName(tx.accountId),label:categoryLabel(tx.category)}));
+    const transfers = selected === 'all' || selected === 'transfer' ? (state.accountTransfers || [])
+      .filter(inPeriod).map(tx => ({...tx,type:'transfer',title:tx.note || 'Перевод между счетами',
+        account:[accountName(tx.fromAccountId) || tx.fromName,accountName(tx.toAccountId) || tx.toName].filter(Boolean).join(' → ')})) : [];
+    const source = [...transactions,...transfers]
+      .filter(tx => !query || `${tx.title || ''} ${tx.label || ''} ${tx.account}`.toLocaleLowerCase('ru').includes(query))
       .sort((x,y) => y.date.localeCompare(x.date) || String(y.createdAt || '').localeCompare(String(x.createdAt || '')));
     const groups = new Map();
-    for (const tx of source) {
+    for (const tx of source.slice(0,redesign.operationLimit)) {
       if (!groups.has(tx.date)) groups.set(tx.date, []);
       groups.get(tx.date).push(tx);
     }
@@ -5064,6 +5082,13 @@ ${JSON.stringify(state, null, 2)}
       const sign = {expense:'−',income:'+'}[tx.type] || '';
       return rRow(rIcon(icon),`<strong>${esc(tx.title || tx.label || 'Операция')}</strong><small>${esc(tx.account)}</small>`,`<b class="${tx.type === 'income' ? 'a2-green' : ''}">${sign}${money(tx.amount)}</b>`,`data-a2-operation="${esc(tx.id)}" data-type="${tx.type}"`);
     }).join('')}`).join('') : rEmpty('Операций за выбранный период нет');
+    if (source.length > redesign.operationLimit) {
+      $('#a2OperationList').insertAdjacentHTML('beforeend',rButton('a2MoreOperations','Показать ещё','plus'));
+      $('#a2MoreOperations').onclick = () => {
+        redesign.operationLimit += 40;
+        rOperationList(a);
+      };
+    }
     $$('[data-a2-operation]').forEach(button => button.onclick = () => {
       const id = button.dataset.a2Operation;
       if (button.dataset.type !== 'transfer') {
@@ -5093,10 +5118,20 @@ ${JSON.stringify(state, null, 2)}
       offset = end;
       return range;
     });
+    const daily = new Map();
+    const start = localISO(a.monthStart), end = localISO(a.monthEnd);
+    for (const tx of state.transactions) {
+      if (tx.date < start || tx.date > end || !['income','expense'].includes(tx.type)) continue;
+      if (!daily.has(tx.date)) daily.set(tx.date,{income:0,expense:0});
+      daily.get(tx.date)[tx.type] += Number(tx.amount || 0);
+    }
     const bins = [];
+    let income = 0, expense = 0;
     for (let day = a.monthStart; day <= a.monthEnd; day = addDays(day,1)) {
-      const end = endOfToday(day);
-      bins.push({ label: String(day.getDate()), income: sumTransactions('income',a.monthStart,end), expense: sumTransactions('expense',a.monthStart,end) });
+      const totals = daily.get(localISO(day));
+      income += totals?.income || 0;
+      expense += totals?.expense || 0;
+      bins.push({label:String(day.getDate()),income,expense});
     }
     const months = monthRange(monthKey(new Date(a.monthStart.getFullYear(),a.monthStart.getMonth()-1,1)));
     const hasPrevious = state.transactions.some(tx => dateInRange(tx.date,months.start,months.end));
@@ -5142,7 +5177,12 @@ ${JSON.stringify(state, null, 2)}
     const content = {accounts:rAccounts,operations:rOperations,overview:rAnalytics,obligations:rDebts};
     app.innerHTML = rHead('Финансы','Управление счетами и денежными потоками') +
       (financeTab === 'accounts' ? rCapitalCard(a,false) : '') + rSegments('a2-finance',tabs,financeTab) + content[financeTab](a);
-    $$('[data-a2-finance]').forEach(button => button.onclick = () => { financeTab = button.dataset.a2Finance; renderRedesignFinance(); });
+    $$('[data-a2-finance]').forEach(button => button.onclick = () => {
+      if (financeTab === button.dataset.a2Finance) return;
+      financeTab = button.dataset.a2Finance;
+      renderRedesignFinance();
+      window.scrollTo({top:0,behavior:'instant'});
+    });
     $('#financeMonthPicker')?.addEventListener('change', event => { if (event.target.value) { financeSelectedMonth = event.target.value; renderRedesignFinance(); } });
     $('#a2Transfer')?.addEventListener('click', () => openHomeOperation('transfer'));
     $$('[data-a2-account]').forEach(button => button.onclick = () => {
@@ -5158,9 +5198,10 @@ ${JSON.stringify(state, null, 2)}
       }
     });
     if (financeTab === 'operations') {
+      redesign.operationLimit = 40;
       rOperationList(a);
-      $('#a2Search').oninput = event => { redesign.query = event.target.value; rOperationList(a); };
-      $('#a2OperationFilter').onchange = event => { redesign.operation = event.target.value; rOperationList(a); };
+      $('#a2Search').oninput = event => { redesign.query = event.target.value; redesign.operationLimit = 40; rOperationList(a); };
+      $('#a2OperationFilter').onchange = event => { redesign.operation = event.target.value; redesign.operationLimit = 40; rOperationList(a); };
     }
     if (financeTab === 'obligations') bindFinanceActions();
   }
@@ -5293,7 +5334,12 @@ ${JSON.stringify(state, null, 2)}
         (rLifeRows(items,fund?.balance) || rEmpty(wish ? 'Желаний пока нет' : 'Мечтаний пока нет')) + rButton('a2AddLife',wish ? 'Добавить желание' : 'Добавить мечту');
     }
     app.innerHTML = rHead(goalView === 'goals' ? 'Цели 2027' : 'Цели',goalView === 'goals' ? 'Все ключевые цели на год: финансы, карьера, здоровье, развитие, путешествия и личные проекты' : 'Ключевые цели, желания и мечты на 2027 год') + navigation + body;
-    $$('[data-a2-goals]').forEach(button => button.onclick = () => { goalView = button.dataset.a2Goals; renderRedesignGoals(); });
+    $$('[data-a2-goals]').forEach(button => button.onclick = () => {
+      if (goalView === button.dataset.a2Goals) return;
+      goalView = button.dataset.a2Goals;
+      renderRedesignGoals();
+      window.scrollTo({top:0,behavior:'instant'});
+    });
     $$('[data-a2-goal-filter]').forEach(button => button.onclick = () => { redesign.goalFilter = button.dataset.a2GoalFilter; renderRedesignGoals(); });
     $$('[data-a2-archive]').forEach(button => button.onclick = () => { redesign.archive = button.dataset.a2Archive; renderRedesignGoals(); });
     $$('[data-a2-goal]').forEach(button => button.onclick = () => { const goal = goals[Number(button.dataset.a2Goal)]; if (goal) rOpenGoal(goal); });
@@ -5322,14 +5368,18 @@ ${JSON.stringify(state, null, 2)}
     const next = recommendations.find(row => /^(высокий|критический|p0|p1)$/i.test(row.priority) && !/закрыто|выполнено/i.test(row.status));
     const forecasts = rows.filter(row => /прогноз/i.test(row.direction) && new RegExp('^' + redesign.forecast + '\\s*мес').test(row.period));
     app.innerHTML = rHead('AI-ассистент','Анализ, рекомендации и сценарии для твоих целей') +
-      rCard(`${rIcon('spark') }<div>${rBadge('Инсайт дня')}${recent ? `<h2>${esc(recent.conclusion || recent.fact)}</h2><small>${esc(rAiDate(recent.checkedAt))}</small>${data?.aiError ? '<small> · Сохранённый результат</small>' : ''}` : rEmpty('Подтверждённых результатов пока нет')}</div>`,'a2-insight') +
-      rCard(rHeading('Рекомендации') + (recommendations.length ? recommendations.map(row => rRow(rIcon('trend'),`<strong>${esc(row.recommendation)}</strong><small>${esc(row.specialist)} · ${esc(rAiDate(row.checkedAt))}</small>`,uiIcon('arrow'),`data-a2-ai="${esc(row.id)}"`)).join('') : rEmpty('Рекомендаций пока нет'))) +
+      rCard(`${rIcon('spark') }<div>${rBadge('Инсайт дня')}${recent ? `<button type="button" class="a2-insight-link" data-a2-ai="${esc(recent.id)}"><strong>${esc(recent.conclusion || recent.fact)}</strong>${uiIcon('arrow')}</button><small>${esc(rAiDate(recent.checkedAt))}</small>${data?.aiError ? '<small> · Сохранённый результат</small>' : ''}` : rEmpty('Подтверждённых результатов пока нет')}</div>`,'a2-insight') +
+      rCard(rHeading('Рекомендации') + (recommendations.length ? recommendations.map(row => rRow(rIcon('trend'),`<strong class="a2-ai-excerpt">${esc(row.recommendation)}</strong><small>${esc(row.specialist)} · ${esc(rAiDate(row.checkedAt))}</small>`,uiIcon('arrow'),`data-a2-ai="${esc(row.id)}"`)).join('') : rEmpty('Рекомендаций пока нет'))) +
       rCard(rHeading('Прогноз',rSegments('a2-forecast',[['1','1 мес.'],['3','3 мес.'],['12','12 мес.']],redesign.forecast,'a2-subsegments')) + '<small>Капитал</small>' + (forecasts.length ? `<p>${esc(forecasts[0].conclusion || forecasts[0].fact)}</p><small>${esc(rAiDate(forecasts[0].checkedAt))}</small>` : rEmpty('Нет подтверждённого прогноза за этот период'))) +
       rCard(`<h2>${uiIcon('target')} Следующий шаг</h2>${next ? `<p>${esc(next.recommendation)}</p>` : rEmpty('Приоритетный шаг пока не определён')}`);
     $$('[data-a2-forecast]').forEach(button => button.onclick = () => { redesign.forecast = button.dataset.a2Forecast; renderRedesignAssistant(); });
     $$('[data-a2-ai]').forEach(button => button.onclick = () => {
-      const row = recommendations.find(item => item.id === button.dataset.a2Ai);
-      if (row) openModal('Рекомендация',`<p>${esc(row.recommendation)}</p><p>${esc(row.fact)}</p><p>${esc(row.specialist)} · ${esc(rAiDate(row.checkedAt))}</p>`,null,{hideActions:true});
+      const row = rows.find(item => item.id === button.dataset.a2Ai);
+      if (row) {
+        const insight = button.classList.contains('a2-insight-link');
+        const details = insight ? row.conclusion : row.recommendation;
+        openModal(insight ? 'Инсайт дня' : 'Рекомендация',`<div class="a2-ai-details">${details && details !== row.fact ? `<p>${esc(details)}</p>` : ''}<p>${esc(row.fact)}</p><small>${esc(row.specialist)} · ${esc(rAiDate(row.checkedAt))}</small></div>`,null,{hideActions:true});
+      }
     });
   }
 
