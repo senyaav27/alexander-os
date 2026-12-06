@@ -39,15 +39,16 @@
     goalsSpreadsheetId: '11G95k5trPLeVuTjhoWDCmPE5V1bdDsZ-IDe30kbb374',
     includePlan: true
   });
+  const FINANCE_SHEET_URL = 'https://docs.google.com/spreadsheets/d/' + DEFAULT_CONNECTION.spreadsheetId + '/edit?usp=drivesdk';
   function connectionDefaults(saved) {
     return {
-      clientId: typeof saved.clientId === 'string' && saved.clientId.trim() ? saved.clientId.trim() : DEFAULT_CONNECTION.clientId,
-      spreadsheetId: typeof saved.spreadsheetId === 'string' && saved.spreadsheetId.trim() ? saved.spreadsheetId.trim() : DEFAULT_CONNECTION.spreadsheetId,
-      goalsSpreadsheetId: typeof saved.goalsSpreadsheetId === 'string' && saved.goalsSpreadsheetId.trim() ? saved.goalsSpreadsheetId.trim() : DEFAULT_CONNECTION.goalsSpreadsheetId,
+      ...DEFAULT_CONNECTION,
       includePlan: typeof saved.includePlan === 'boolean' ? saved.includePlan : DEFAULT_CONNECTION.includePlan
     };
   }
   let cfg = connectionDefaults(read(SETTINGS_KEY));
+  // Repair stale connection settings without touching financial state.
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg)); } catch (_) {}
   const restoredCheckpoint = read(CHECKPOINT_KEY);
   let accessToken = '', expiresAt = 0, tokenClient = null, busy = false;
   let liveEnabled = false, lastSynced = '', lastVerifiedAt = restoredCheckpoint.sheetId === cfg.spreadsheetId ? restoredCheckpoint.verifiedAt || '' : '', debounceTimer = 0, dialog, statusNode;
@@ -314,12 +315,8 @@
     node.textContent='Цели 2027: '+goals+' · AI-результаты: '+ai;
   }
   function connectionInputs() {
-    const clientId = $('aosGoogleClient').value.trim();
-    const sheetId = value => {
-      const trimmed = value.trim();
-      return trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)?.[1] || trimmed;
-    };
-    return {clientId, spreadsheetId:sheetId($('aosGoogleSheet').value), goalsSpreadsheetId:sheetId($('aosGoogleGoals').value)};
+    const { clientId, spreadsheetId, goalsSpreadsheetId } = DEFAULT_CONNECTION;
+    return { clientId, spreadsheetId, goalsSpreadsheetId };
   }
   function updateDialogActions() {
     const { clientId, spreadsheetId } = connectionInputs();
@@ -743,7 +740,7 @@
   }
   function openDialog() {
     $('aosGoogleClient').value = cfg.clientId || '';
-    $('aosGoogleSheet').value = cfg.spreadsheetId || '';
+    $('aosGoogleSheet').value = FINANCE_SHEET_URL;
     $('aosGoogleGoals').value = cfg.goalsSpreadsheetId || '';
     $('aosIncludePlan').checked = !!cfg.includePlan;
     $('aosSyncSettings').open = !cfg.clientId || !cfg.spreadsheetId;
@@ -785,13 +782,13 @@
           <summary>Настройки подключения</summary>
           <div class="aos-sync-fields">
             <label class="aos-sync-label">OAuth Client ID
-              <input id="aosGoogleClient" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="…apps.googleusercontent.com">
+              <input id="aosGoogleClient" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="…apps.googleusercontent.com">
             </label>
             <label class="aos-sync-label">Ссылка или ID таблицы
-              <input id="aosGoogleSheet" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…">
+              <input id="aosGoogleSheet" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…">
             </label>
             <label class="aos-sync-label">Таблица «Цели 2027»
-              <input id="aosGoogleGoals" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ссылка или ID отдельной таблицы">
+              <input id="aosGoogleGoals" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ссылка или ID отдельной таблицы">
             </label>
             <label class="aos-sync-check"><input id="aosIncludePlan" type="checkbox">Синхронизировать задачи, проекты, цели, желания и мечты</label>
           </div>
@@ -878,7 +875,8 @@
     // Poll while open and authenticated; iOS suspends background timers.
     setInterval(auditRemote,60000);
     setInterval(queueSync,7000);
-    status(cfg.clientId ? 'Настройки Google сохранены на этом устройстве.' : 'Для первого подключения нужна конфигурация Google.');
+    status('Настройки Google заполнены автоматически.');
+    if (navigator.onLine) ensureGIS().catch(() => {});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup,{once:true});else setup();
 })();
