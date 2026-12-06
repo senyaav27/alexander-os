@@ -3842,6 +3842,16 @@
 
   let lifeReturnScreen = 'tasks';
 
+  let screenTransition;
+  function animateScreen() {
+    if (!app.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    screenTransition?.cancel();
+    screenTransition = app.animate(
+      [{opacity:.86,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],
+      {duration:160,easing:'cubic-bezier(.2,.75,.25,1)'}
+    );
+  }
+
   function switchScreen(screen) {
     if (screen === 'life') lifeReturnScreen = currentScreen === 'growth' ? 'growth' : 'tasks';
     setFloatingAddVisible(false);
@@ -3852,6 +3862,7 @@
     currentScreen = screen;
     render();
     window.scrollTo({top:0,behavior:'instant'});
+    animateScreen();
   }
 
   function toast(message) {
@@ -4950,7 +4961,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-iphone17');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-emerald');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
@@ -5000,9 +5011,24 @@ ${JSON.stringify(state, null, 2)}
   const rBadge = text => `<span class="a2-badge">${esc(text)}</span>`;
   const rAmount = (amount, unit) => unit === '₽' ? money(amount) : rubleFormat.format(amount) + (unit ? ' ' + esc(unit) : '');
 
+  function rChartPath(points) {
+    return points.reduce((path, [x,y], index) => {
+      if (!index) return `M ${x} ${y}`;
+      const [previousX,previousY] = points[index - 1];
+      const midpoint = (previousX + x) / 2;
+      return path + ` C ${midpoint} ${previousY} ${midpoint} ${y} ${x} ${y}`;
+    }, '');
+  }
+
   function rLine(series, key) {
     if (series.length < 2 || series.some(row => row[key] === null || row[key] === '' || !Number.isFinite(Number(row[key])))) return rEmpty('Нет истории за период');
-    return heroSparkline(series,key);
+    const values = series.map(row => Number(row[key]));
+    const min = Math.min(...values);
+    const spread = Math.max(...values) - min || 1;
+    const points = values.map((value,i) => [2 + 216 * i / (values.length-1),40 - 36 * (value-min) / spread]);
+    const path = rChartPath(points);
+    const [x,y] = points.at(-1);
+    return `<div class="hero-sparkline"><svg viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="a2-capital-area" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".36"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path d="${path} L 218 44 H 2 Z" fill="url(#a2-capital-area)"/><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="${x}" cy="${y}" r="2.4" fill="#bdffe8"/></svg></div>`;
   }
 
   function rCapitalHistory() {
@@ -5149,8 +5175,10 @@ ${JSON.stringify(state, null, 2)}
     const x = i => 30 + i * 350 / Math.max(1,bins.length-1);
     const y = value => 112 - value / max * 96;
     const series = (key,color) => {
-      const points = bins.map((b,i) => `${x(i)},${y(b[key])}`).join(' ');
-      return `<polygon points="30,112 ${points} ${x(bins.length-1)},112" fill="${color}" opacity=".15"/><polyline points="${points}" fill="none" stroke="${color}" stroke-width="2"/>${bins.map((b,i) => `<circle cx="${x(i)}" cy="${y(b[key])}" r="2.7" fill="${color}"/>`).join('')}`;
+      const points = bins.map((b,i) => [x(i),y(b[key])]);
+      const path = rChartPath(points);
+      const gradient = `a2-area-${key}`;
+      return `<defs><linearGradient id="${gradient}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".29"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${path} L ${x(bins.length-1)} 112 H 30 Z" fill="url(#${gradient})"/><path class="a2-chart-line" d="${path}" fill="none" stroke="${color}" stroke-width="2"/>${points.map(([px,py],i) => (i === points.length-1 || i % Math.max(1,Math.ceil(points.length/5)) === 0) ? `<circle cx="${px}" cy="${py}" r="2.3" fill="${color}"/>` : '').join('')}`;
     };
     return `<svg class="a2-flow" viewBox="0 0 400 138" role="img" aria-label="Накопительные доходы и расходы по дням месяца">${[16,48,80,112].map((h,i) => `<path d="M30 ${h}H390" stroke="#19332b"/><text x="0" y="${h+3}">${shortMoney(max*(3-i)/3)}</text>`).join('')}${series('expense','#adc9c2')}${series('income','#35fbbb')}${bins.map((b,i) => i === bins.length-1 || i % Math.max(1,Math.ceil(bins.length/5)) === 0 && i < bins.length-2 ? `<text x="${x(i)}" y="132" text-anchor="middle">${b.label}</text>` : '').join('')}</svg>`;
   }
@@ -5182,6 +5210,7 @@ ${JSON.stringify(state, null, 2)}
       financeTab = button.dataset.a2Finance;
       renderRedesignFinance();
       window.scrollTo({top:0,behavior:'instant'});
+      animateScreen();
     });
     $('#financeMonthPicker')?.addEventListener('change', event => { if (event.target.value) { financeSelectedMonth = event.target.value; renderRedesignFinance(); } });
     $('#a2Transfer')?.addEventListener('click', () => openHomeOperation('transfer'));
@@ -5339,6 +5368,7 @@ ${JSON.stringify(state, null, 2)}
       goalView = button.dataset.a2Goals;
       renderRedesignGoals();
       window.scrollTo({top:0,behavior:'instant'});
+      animateScreen();
     });
     $$('[data-a2-goal-filter]').forEach(button => button.onclick = () => { redesign.goalFilter = button.dataset.a2GoalFilter; renderRedesignGoals(); });
     $$('[data-a2-archive]').forEach(button => button.onclick = () => { redesign.archive = button.dataset.a2Archive; renderRedesignGoals(); });
