@@ -1003,3 +1003,30 @@ body.a2-redesign .a2-flow circle[fill="#35fbbb"] {filter:drop-shadow(0 0 3px #15
   body.a2-redesign .a2-ring {--ring-size:68px}
   body.a2-redesign .a2-debt-summary .a2-ring {--ring-size:80px}
 }
+
+/* Compact previews across the main screens; never truncate financial metrics
+   or full text inside the edit/detail dialogs. */
+body.a2-redesign .a2-row-body > .a2-card-description {
+  display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:clamp(11px,3.05vw,13px);line-height:1.35;
+}
+body.a2-redesign .a2-row-body > strong {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;overflow-wrap:anywhere;
+}
+body.a2-redesign .a2-row-body > .a2-card-metric {white-space:normal;overflow-wrap:normal}
+body.a2-redesign .a2-row > b:empty {display:none}
+body.a2-redesign [data-a2-goal] {min-height:60px;align-items:center}
+body.a2-redesign .a2-row-body > small:not(.a2-card-metric):first-of-type {
+  display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+body.a2-redesign .a2-insight-link strong,
+body.a2-redesign .a2-ai-excerpt {
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+body.a2-redesign .a2-compact-detail {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  width:100%;padding:5px 0;border:0;background:transparent;
+  color:inherit;text-align:left;font:inherit;line-height:1.35;box-shadow:none;
+}
+body.a2-redesign .a2-compact-detail svg {width:15px;height:15px;flex:none;color:#86b9aa}
