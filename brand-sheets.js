@@ -916,13 +916,13 @@
           <summary>Настройки подключения</summary>
           <div class="aos-sync-fields">
             <label class="aos-sync-label">OAuth Client ID
-              <input id="aosGoogleClient" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="…apps.googleusercontent.com">
+              <input id="aosGoogleClient" type="text" readonly inputmode="none" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="…apps.googleusercontent.com">
             </label>
             <label class="aos-sync-label">Ссылка или ID таблицы
-              <input id="aosGoogleSheet" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…">
+              <input id="aosGoogleSheet" type="text" readonly inputmode="none" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…">
             </label>
             <label class="aos-sync-label">Таблица «Цели 2027»
-              <input id="aosGoogleGoals" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ссылка или ID отдельной таблицы">
+              <input id="aosGoogleGoals" type="text" readonly inputmode="none" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ссылка или ID отдельной таблицы">
             </label>
             <label class="aos-sync-label">Таблица «Питание и тренировки»<input id="aosGoogleBody" type="text" readonly inputmode="none" autocomplete="off" placeholder="Не подключена"></label><p id="aosBodySetupHint" hidden class="aos-sync-status-line">Для нового устройства открой персональную ссылку подключения.</p><p class="aos-sync-status-line">Источники закреплены и не редактируются.</p>
             <label class="aos-sync-check"><input id="aosIncludePlan" type="checkbox">Синхронизировать задачи, проекты, цели, желания и мечты</label>
@@ -1015,6 +1015,7 @@
     document.getElementById('modal')?.addEventListener('close',()=>queueBody());
     bodyStatus('Вес: проверяем сохранённый источник…');
     status('Настройки Google закреплены.');
+    window.addEventListener('hashchange',()=>{if(!bodySheetId)restoreBodySource().then(()=>{if(bodySheetId){bodyStatus('Вес: источник сохранён');if(liveEnabled)refreshBody(true);}});});
     restoreBodySource().then(()=>{
       bodyStatus(bodySheetId?'Вес: источник сохранён':'Вес: требуется персональная ссылка подключения');
       if(restoreTabSession()){
