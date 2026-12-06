@@ -556,3 +556,9 @@ body.a2-redesign[data-screen] .bottom-nav .nav-item.active svg {
 .a2-redesign .a2-goals-heading-size {visibility:hidden;pointer-events:none}
 .a2-redesign .a2-wish-budget {display:grid;gap:4px;margin-top:8px}
 .a2-redesign .a2-wish-budget strong {font-size:inherit;color:var(--a2-accent);margin-inline-start:4px;white-space:nowrap}
+
+.a2-redesign .toast {
+  background:var(--a2-button);
+  color:#00251a;
+  box-shadow:0 5px 18px var(--a2-glow);
+}
