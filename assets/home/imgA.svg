@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <defs>
-    <linearGradient id="lime" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#E1FFA9"/>
-      <stop offset="1" stop-color="#98EA38"/>
+    <linearGradient id="emerald" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#6CFFD0"/>
+      <stop offset="1" stop-color="#00F2A6"/>
     </linearGradient>
   </defs>
-  <path fill="url(#lime)" d="M12 2 2 21h4.8L14.4 6.6zM15.5 8.7l6.5 12.3h-4.8l-4.1-7.8zM11.6 16h1.9l2.1 4.1H9.4z"/>
+  <path fill="url(#emerald)" d="M12 2 2 21h4.8L14.4 6.6zM15.5 8.7l6.5 12.3h-4.8l-4.1-7.8zM11.6 16h1.9l2.1 4.1H9.4z"/>
 </svg>

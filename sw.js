@@ -1,8 +1,8 @@
-const CACHE = 'alexander-os-redesign-2-0-7';
+const CACHE = 'alexander-os-redesign-2-0-8';
 const ASSETS = [
   './',
   './index.html',
-  './redesign.css?v=2.0.3',
+  './redesign.css?v=2.0.4',
   './assets/redesign/europe.webp',
   './assets/redesign/gift.webp',
   './assets/redesign/macbook.webp',
@@ -31,10 +31,10 @@ const ASSETS = [
   './assets/home/imgIconSheets.svg',
   './tasks-weekly.css?v=15.8.0',
   './runtime-v155.js?v=2.0-emerald',
-  './manifest.webmanifest?v=emerald-icon-1',
-  './icon-180.png?v=emerald-icon-1',
-  './icon-192.png?v=emerald-icon-1',
-  './icon-512.png?v=emerald-icon-1'
+  './manifest.webmanifest?v=emerald-icon-2',
+  './icon-180.png?v=emerald-icon-2',
+  './icon-192.png?v=emerald-icon-2',
+  './icon-512.png?v=emerald-icon-2'
 ];
 self.addEventListener('install', event => { event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS))); self.skipWaiting(); });
 self.addEventListener('activate', event => { event.waitUntil((async()=>{ const keys=await caches.keys(); await Promise.all(keys.filter(key=>key.startsWith('alexander-os-')&&key!==CACHE).map(key=>caches.delete(key))); await self.clients.claim(); })()); });
