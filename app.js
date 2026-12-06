@@ -5022,7 +5022,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-compact');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-finance-periods');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
@@ -5052,7 +5052,7 @@ ${JSON.stringify(state, null, 2)}
   // Presentation for the four primary screens. Existing forms and ledger remain the write path.
   const redesign = {
     capital: 'net', query: '', operation: 'all', operationLimit: 40, goalFilter: 'all', archive: 'all',
-    forecast: '3'
+    forecast: '3', period:'month', from:'', to:'', group:'auto', category:''
   };
   const esc = escapeHtml;
   // Compact previews only. Full source text remains in the detail view and Sheets.
@@ -5081,7 +5081,96 @@ ${JSON.stringify(state, null, 2)}
     const id = 'a2-ring-meter-' + (++rRingId);
     return `<div class="a2-ring" role="img" aria-label="${value === null ? 'Прогресс не определён' : 'Прогресс: ' + value + '%'}"><svg class="a2-ring-svg" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0%" y1="0%" x2="65%" y2="100%"><stop stop-color="#9dff9d"/><stop offset=".4" stop-color="#45fda1"/><stop offset="1" stop-color="#00df79"/></linearGradient></defs><circle class="a2-ring-track" cx="50" cy="50" r="39" fill="none" stroke-width="10"/>${percent > 0 ? `<circle class="a2-ring-fill" cx="50" cy="50" r="39" pathLength="100" stroke="url(#${id})" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="${percent} 100" transform="rotate(-90 50 50)"/>` : ''}</svg><strong>${value === null ? '—' : value + '%'}</strong></div>`;
   };
-  const rPeriod = analytics => `<label class="a2-period" for="financeMonthPicker">${uiIcon('calendar')}<span>${esc(monthName(analytics.selectedMonth))}</span><input id="financeMonthPicker" type="month" value="${analytics.selectedMonth}" aria-label="Месяц"></label>`;
+
+  function rFinanceBounds(mode, now, first, customStart, customEnd){
+  const day=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  const shift=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+  const end=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate(),23,59,59,999);
+  const parse=s=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return null;const [y,m,d]=s.split('-').map(Number);const x=new Date(y,m-1,d);return x.getFullYear()===y&&x.getMonth()===m-1&&x.getDate()===d?x:null};
+  const today=day(now), monday=shift(today,-((today.getDay()+6)%7)), month=new Date(today.getFullYear(),today.getMonth(),1);
+  const count=(a,b)=>Math.round((Date.UTC(b.getFullYear(),b.getMonth(),b.getDate())-Date.UTC(a.getFullYear(),a.getMonth(),a.getDate()))/86400000)+1;
+  let start=month,last=today,prevStart=null,prevLast=null;
+  switch(mode){
+    case 'today':start=today;break;
+    case 'yesterday':start=last=shift(today,-1);break;
+    case 'week':start=monday;break;
+    case 'lastWeek':start=shift(monday,-7);last=shift(monday,-1);break;
+    case 'lastMonth':start=new Date(month.getFullYear(),month.getMonth()-1,1);last=shift(month,-1);break;
+    case 'year':start=new Date(today.getFullYear(),0,1);prevStart=new Date(today.getFullYear()-1,0,1);prevLast=new Date(today.getFullYear()-1,today.getMonth(),Math.min(today.getDate(),new Date(today.getFullYear()-1,today.getMonth()+1,0).getDate()));break;
+    case 'all':start=parse(first)||today;if(start>today)start=today;break;
+    case 'custom':start=parse(customStart)||today;last=parse(customEnd)||start;if(start>today)start=today;if(last>today)last=today;if(last<start)last=start;break;
+  }
+  const days=count(start,last);
+  if(mode==='month'||mode==='lastMonth'){
+    prevStart=new Date(start.getFullYear(),start.getMonth()-1,1);
+    const prevMonthEnd=new Date(start.getFullYear(),start.getMonth(),0);
+    prevLast=mode==='lastMonth'?prevMonthEnd:shift(prevStart,Math.min(days,prevMonthEnd.getDate())-1);
+  }else if(mode!=='all'&&!prevStart){prevLast=shift(start,-1);prevStart=shift(start,-days);}
+  // Current week compares the same weekdays of the previous week, not the preceding rolling days.
+  if(mode==='week'){prevStart=shift(start,-7);prevLast=shift(prevStart,days-1);}
+  return {start,end:end(last),days,prevStart,prevEnd:prevLast?end(prevLast):null};
+}
+  function rFinanceAggregate(rows,start,end){
+  const totals={income:0,expense:0,count:0,categories:new Map(),daily:new Map()};
+  for(const tx of rows){
+    if(tx.date<start||tx.date>end||!['income','expense'].includes(tx.type))continue;
+    const amount=Number(tx.amount);if(!Number.isFinite(amount))continue;
+    totals[tx.type]+=amount;totals.count++;
+    if(tx.type==='expense')totals.categories.set(tx.category,(totals.categories.get(tx.category)||0)+amount);
+    if(!totals.daily.has(tx.date))totals.daily.set(tx.date,{income:0,expense:0});
+    totals.daily.get(tx.date)[tx.type]+=amount;
+  }
+  return totals;
+}
+  const rFinancePeriods = [['today','Сегодня'],['yesterday','Вчера'],['week','Текущая неделя'],['lastWeek','Прошлая неделя'],['month','Текущий месяц'],['lastMonth','Прошлый месяц'],['year','Текущий год'],['all','Всё время'],['custom','Произвольный период']];
+  const rRangeText=(s,e)=>localISO(s)===localISO(e)?dateText(localISO(s)):dateText(localISO(s))+' - '+dateText(localISO(e));
+  function rSelectedFinance(){
+    const dates=[...state.transactions,...(state.accountTransfers||[])].map(tx=>tx.date).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')).sort();
+    const range=rFinanceBounds(redesign.period,new Date(),dates[0],redesign.from,redesign.to);
+    const current=rFinanceAggregate(state.transactions,localISO(range.start),localISO(range.end));
+    const previous=range.prevStart?rFinanceAggregate(state.transactions,localISO(range.prevStart),localISO(range.prevEnd)):null;
+    const categoryRows=[...current.categories].map(([key,amount])=>({key,label:categoryLabel(key),amount})).sort((a,b)=>b.amount-a.amount);
+    return {...range,monthStart:range.start,monthEnd:range.end,monthIncome:current.income,monthExpense:current.expense,monthBalance:current.income-current.expense,categoryRows,current,previous};
+  }
+  function rPeriod(a){
+    return rCard('<label class="a2-fin-period">'+uiIcon('calendar')+'<select id="a2PeriodMode" aria-label="Период анализа">'+rFinancePeriods.map(([k,label])=>'<option value="'+k+'" '+(redesign.period===k?'selected':'')+'>'+label+'</option>').join('')+'</select></label><small class="a2-fin-range">'+esc(rRangeText(a.start,a.end))+'</small>'+(redesign.period==='custom'?'<div class="a2-fin-custom"><label>С<input id="a2DateFrom" type="date" max="'+todayISO()+'" value="'+localISO(a.start)+'"></label><label>По<input id="a2DateTo" type="date" max="'+todayISO()+'" value="'+localISO(a.end)+'"></label></div>':''),'a2-fin-period-card');
+  }
+  function rFinanceDrill(start,end,category=''){
+    redesign.period='custom';redesign.from=start;redesign.to=end;redesign.category=category;
+    redesign.operation='expense';redesign.query='';financeTab='operations';renderRedesignFinance();
+  }
+  function rFinanceBins(a){
+    const mode=redesign.group==='auto'?(a.days<=31?'day':a.days<=93?'week':'month'):redesign.group;
+    const result=[];
+    for(let d=startOfDay(a.start);d<=a.end;){
+      const next=mode==='month'?new Date(d.getFullYear(),d.getMonth()+1,1):mode==='week'?addDays(startOfWeek(d),7):addDays(d,1);
+      const last=new Date(Math.min(endOfToday(addDays(next,-1)).getTime(),a.end.getTime()));
+      const start=localISO(d),end=localISO(last);
+      let income=0,expense=0;
+      for(let x=d;x<=last;x=addDays(x,1)){const v=a.current.daily.get(localISO(x));income+=v?.income||0;expense+=v?.expense||0;}
+      result.push({start,end,income,expense,label:mode==='month'?d.toLocaleDateString('ru-RU',{month:'short',year:'2-digit'}):d.toLocaleDateString('ru-RU',{day:'numeric',month:'numeric'})});
+      d=next;
+    }
+    return result;
+  }
+  function rFinanceBars(a){
+    const bins=rFinanceBins(a),max=Math.max(1,...bins.map(b=>Math.max(b.income,b.expense)));
+    return '<div class="a2-fin-bars" role="group" aria-label="Динамика доходов и расходов">'+bins.map(b=>'<button type="button" class="a2-fin-bin" data-fin-start="'+b.start+'" data-fin-end="'+b.end+'" aria-label="'+esc(b.label+': расходы '+money(b.expense)+', доходы '+money(b.income))+'"><small>'+esc(money(b.expense))+'</small><span class="a2-fin-bar-pair"><i style="height:'+(b.expense/max*100)+'%"></i><i style="height:'+(b.income/max*100)+'%"></i></span><span>'+esc(b.label)+'</span></button>').join('')+'</div><small>Нажми на столбец, чтобы открыть расходы.</small>';
+  }
+  function rFinanceCompare(a){
+    if(!a.previous||!a.previous.count)return rEmpty('Нет операций за предыдущий период');
+    const p=a.previous,max=Math.max(a.monthExpense,p.expense,1);
+    const bar=(label,amount,muted)=>'<div class="a2-fin-compare-row"><small>'+esc(label)+'</small><b>'+money(amount)+'</b><span><i style="width:'+(amount/max*100)+'%;'+(muted?'opacity:.45':'')+'"></i></span></div>';
+    return '<small>'+esc(rRangeText(a.prevStart,a.prevEnd))+'</small>'+bar('Выбранный период',a.monthExpense,false)+bar('Предыдущий период',p.expense,true)+'<p>Расходы '+compareBadge(a.monthExpense,p.expense,true)+' · '+money(Math.abs(a.monthExpense-p.expense))+'</p><p>Доходы '+compareBadge(a.monthIncome,p.income)+'</p>';
+  }
+  function rFinanceForecast(){
+    const now=new Date(),current=new Date(now.getFullYear(),now.getMonth(),1),history=[];
+    for(let i=1;i<=3;i++){const start=new Date(current.getFullYear(),current.getMonth()-i,1),end=endOfMonth(start),v=rFinanceAggregate(state.transactions,localISO(start),localISO(end));if(v.income>0&&v.expense>0)history.push(v.income-v.expense);}
+    if(history.length<2)return rEmpty('Нужны доходы и расходы минимум за 2 прошлых месяца');
+    const forecast=history.reduce((s,v)=>s+v,0)/history.length;
+    return '<strong class="a2-total">'+money(forecast)+'</strong><small>Средний чистый поток в месяц за '+history.length+' прошлых месяца. Оценка, не гарантия накоплений.</small>';
+  }
+
   const rHeading = (title, detail = '') => `<div class="a2-section-head"><h2>${title}</h2>${detail}</div>`;
   const rBadge = text => `<span class="a2-badge">${esc(text)}</span>`;
   const rAmount = (amount, unit) => unit === '₽' ? money(amount) : rubleFormat.format(amount) + (unit ? ' ' + esc(unit) : '');
@@ -5155,6 +5244,7 @@ ${JSON.stringify(state, null, 2)}
   function rOperations(a) {
     return rPeriod(a) + `<div class="a2-two">${rCard(rValue('Доходы',money(a.monthIncome),'layers'),'a2-accent')}${rCard(rValue('Расходы',money(a.monthExpense),'wallet'))}</div>
       <input id="a2Search" type="search" placeholder="Поиск операций" aria-label="Поиск операций" value="${esc(redesign.query)}">
+      ${redesign.category ? '<button type="button" class="a2-action" id="a2ClearCategory">'+esc(categoryLabel(redesign.category))+' · Сбросить</button>' : ''}
       ${rHeading('Все операции',`<select id="a2OperationFilter" aria-label="Фильтр операций">${[['all','Фильтр'],['income','Доходы'],['expense','Расходы'],['transfer','Переводы']].map(([key,label]) => `<option value="${key}" ${key === redesign.operation ? 'selected' : ''}>${label}</option>`).join('')}</select>`)}
       <div id="a2OperationList"></div>`;
   }
@@ -5167,20 +5257,22 @@ ${JSON.stringify(state, null, 2)}
     const selected = redesign.operation;
     const query = redesign.query.trim().toLocaleLowerCase('ru');
     const transactions = selected === 'transfer' ? [] : state.transactions
-      .filter(tx => inPeriod(tx) && (selected === 'all' || selected === tx.type))
+      .filter(tx => inPeriod(tx) && (selected === 'all' || selected === tx.type) && (!redesign.category || (tx.type==='expense' && tx.category===redesign.category)))
       .map(tx => ({...tx,account:accountName(tx.accountId),label:categoryLabel(tx.category)}));
-    const transfers = selected === 'all' || selected === 'transfer' ? (state.accountTransfers || [])
+    const transfers = !redesign.category && (selected === 'all' || selected === 'transfer') ? (state.accountTransfers || [])
       .filter(inPeriod).map(tx => ({...tx,type:'transfer',title:tx.note || 'Перевод между счетами',
         account:[accountName(tx.fromAccountId) || tx.fromName,accountName(tx.toAccountId) || tx.toName].filter(Boolean).join(' → ')})) : [];
     const source = [...transactions,...transfers]
       .filter(tx => !query || `${tx.title || ''} ${tx.label || ''} ${tx.account}`.toLocaleLowerCase('ru').includes(query))
       .sort((x,y) => y.date.localeCompare(x.date) || String(y.createdAt || '').localeCompare(String(x.createdAt || '')));
+    const dayTotals=new Map();
+    for(const tx of source)if(tx.type==='expense')dayTotals.set(tx.date,(dayTotals.get(tx.date)||0)+Number(tx.amount||0));
     const groups = new Map();
     for (const tx of source.slice(0,redesign.operationLimit)) {
       if (!groups.has(tx.date)) groups.set(tx.date, []);
       groups.get(tx.date).push(tx);
     }
-    $('#a2OperationList').innerHTML = source.length ? Array.from(groups, ([date,rows]) => `<h3 class="a2-date">${date === todayISO() ? 'Сегодня, ' : ''}${esc(dateText(date))}</h3>${rows.map(tx => {
+    $('#a2OperationList').innerHTML = source.length ? Array.from(groups, ([date,rows]) => `<h3 class="a2-date">${date === todayISO() ? 'Сегодня, ' : ''}${esc(dateText(date))}<span>${dayTotals.has(date)?'−'+money(dayTotals.get(date)):''}</span></h3>${rows.map(tx => {
       const icon = tx.type === 'transfer' ? 'transfer' : tx.type === 'income' ? 'layers' : /продукт|покуп/i.test(tx.label) ? 'bag' : 'wallet';
       const sign = {expense:'−',income:'+'}[tx.type] || '';
       return rRow(rIcon(icon),`<strong>${esc(tx.title || tx.label || 'Операция')}</strong><small>${esc(tx.account)}</small>`,`<b class="${tx.type === 'income' ? 'a2-green' : ''}">${sign}${money(tx.amount)}</b>`,`data-a2-operation="${esc(tx.id)}" data-type="${tx.type}"`);
@@ -5211,39 +5303,17 @@ ${JSON.stringify(state, null, 2)}
     });
   }
 
+
   function rAnalytics(a) {
-    const colors = ['#09efa3','#0fbc89','#4decc1','#41a89b','#1a6d62','#85ffdb'];
-    let offset = 0;
-    const categories = a.categoryRows.filter(row => row.amount > 0);
-    const gradients = categories.map((row,i) => {
-      const end = offset + row.amount / a.monthExpense * 100;
-      const range = `${colors[i % colors.length]} ${offset}% ${end}%`;
-      offset = end;
-      return range;
-    });
-    const daily = new Map();
-    const start = localISO(a.monthStart), end = localISO(a.monthEnd);
-    for (const tx of state.transactions) {
-      if (tx.date < start || tx.date > end || !['income','expense'].includes(tx.type)) continue;
-      if (!daily.has(tx.date)) daily.set(tx.date,{income:0,expense:0});
-      daily.get(tx.date)[tx.type] += Number(tx.amount || 0);
-    }
-    const bins = [];
-    let income = 0, expense = 0;
-    for (let day = a.monthStart; day <= a.monthEnd; day = addDays(day,1)) {
-      const totals = daily.get(localISO(day));
-      income += totals?.income || 0;
-      expense += totals?.expense || 0;
-      bins.push({label:String(day.getDate()),income,expense});
-    }
-    const months = monthRange(monthKey(new Date(a.monthStart.getFullYear(),a.monthStart.getMonth()-1,1)));
-    const hasPrevious = state.transactions.some(tx => dateInRange(tx.date,months.start,months.end));
-    const compare = hasPrevious ? `<div class="a2-two"><div>${compareBadge(a.monthExpense,a.previousMonthExpense,true)}<small>Расходы</small></div><div>${compareBadge(a.monthIncome,a.previousMonthIncome)}<small>Доходы</small></div></div>` : rEmpty('Нет данных для сравнения');
-    const completeWeeks = Math.floor(new Date().getDate()/7);
-    const forecast = a.isCurrentMonth && completeWeeks >= 2 && a.monthIncome > 0 && a.monthExpense > 0 ? a.monthIncome - a.projectedExpense : null;
-    return rPeriod(a) + rCard(rHeading('Расходы по категориям') + (categories.length ? `<div class="a2-categories"><div class="a2-donut" style="--slices:${gradients.join(',')}"><strong>${money(a.monthExpense)}</strong><small>Всего расходов</small></div><ul>${categories.map((row,i) => `<li><i style="background:${colors[i % colors.length]}"></i><span>${esc(row.label)}</span><b>${money(row.amount)}</b><small>${rPercent(row.amount,a.monthExpense)}%</small></li>`).join('')}</ul></div>` : rEmpty('Расходов за этот период нет'))) +
-      rCard(rHeading('Доходы и расходы','<small class="a2-chart-legend">● Доходы · Расходы</small>') + rFlowChart(bins)) +
-      `<div class="a2-two">${rCard('<h2>Сравнение</h2><small>с предыдущим периодом</small>' + compare)}${rCard('<h2>Прогноз накоплений</h2>' + (forecast === null ? rEmpty('Недостаточно данных') : `<strong>${signedMoney(forecast)}</strong><small>К концу месяца</small>`))}</div>`;
+    const colors=['#09efa3','#0fbc89','#4decc1','#41a89b','#1a6d62','#85ffdb'];
+    let offset=0;
+    const categories=a.categoryRows.filter(row=>row.amount>0);
+    const gradients=categories.map((row,i)=>{const end=offset+row.amount/a.monthExpense*100;const range=colors[i%colors.length]+' '+offset+'% '+end+'%';offset=end;return range;});
+    const metrics='<div class="a2-two">'+rCard(rValue('Доходы',money(a.monthIncome),'layers'),'a2-accent')+rCard(rValue('Расходы',money(a.monthExpense),'wallet'))+rCard(rValue('Чистый поток',money(a.monthBalance)))+rCard(rValue('В среднем за день',money(a.monthExpense/a.days)))+'</div>';
+    const categoryPanel=categories.length?'<div class="a2-categories"><div class="a2-donut" style="--slices:'+gradients.join(',')+'"><strong>'+money(a.monthExpense)+'</strong><small>Всего расходов</small></div><ul>'+categories.map((row,i)=>'<li><i style="background:'+colors[i%colors.length]+'"></i><button type="button" class="a2-fin-cat" data-fin-category="'+esc(row.key)+'">'+esc(row.label)+'</button><b>'+money(row.amount)+'</b><small>'+rPercent(row.amount,a.monthExpense)+'%</small></li>').join('')+'</ul></div>':rEmpty('Расходов за этот период нет');
+    const top=categories[0];
+    const analysis=top?'<p>Больше всего: <b>'+esc(top.label)+'</b> · '+money(top.amount)+' ('+rPercent(top.amount,a.monthExpense)+'%).</p><p>Средний расход: <b>'+money(a.monthExpense/a.days)+'</b> в день.</p>':rEmpty('Нет расходов для анализа');
+    return rPeriod(a)+metrics+rCard(rHeading('Динамика доходов и расходов')+rSegments('fin-group',[['auto','Авто'],['day','Дни'],['week','Недели'],['month','Месяцы']],redesign.group)+'<small class="a2-fin-legend">● Расходы <b>● Доходы</b></small>'+rFinanceBars(a))+rCard(rHeading('Расходы по категориям')+categoryPanel)+rCard(rHeading('Сравнение с предыдущим периодом')+rFinanceCompare(a))+rCard(rHeading('Финансовый анализ')+analysis)+rCard(rHeading('Прогноз накоплений')+rFinanceForecast());
   }
 
   function rFlowChart(bins) {
@@ -5277,7 +5347,7 @@ ${JSON.stringify(state, null, 2)}
   }
 
   function renderRedesignFinance() {
-    const a = getFinanceAnalytics(financeSelectedMonth);
+    const a = ['operations','overview'].includes(financeTab)?rSelectedFinance():getFinanceAnalytics(financeSelectedMonth);
     const tabs = [['accounts','Счета'],['operations','Операции'],['overview','Аналитика'],['obligations','Долги']];
     const content = {accounts:rAccounts,operations:rOperations,overview:rAnalytics,obligations:rDebts};
     app.innerHTML = rHead('Финансы','Счета, операции и долги') +
@@ -5287,7 +5357,16 @@ ${JSON.stringify(state, null, 2)}
       financeTab = button.dataset.a2Finance;
       renderRedesignFinance();
     });
-    $('#financeMonthPicker')?.addEventListener('change', event => { if (event.target.value) { financeSelectedMonth = event.target.value; renderRedesignFinance(); } });
+
+    $('#a2PeriodMode')?.addEventListener('change',event=>{
+      redesign.from=localISO(a.start);redesign.to=localISO(a.end);redesign.period=event.target.value;redesign.category='';renderRedesignFinance();
+    });
+    $('#a2DateFrom')?.addEventListener('change',event=>{if(!event.target.value)return;redesign.from=event.target.value;redesign.to=redesign.to||localISO(a.end);if(redesign.to<redesign.from)redesign.to=redesign.from;renderRedesignFinance();});
+    $('#a2DateTo')?.addEventListener('change',event=>{if(!event.target.value)return;redesign.to=event.target.value;redesign.from=redesign.from||localISO(a.start);if(redesign.from>redesign.to)redesign.from=redesign.to;renderRedesignFinance();});
+    $$('[data-fin-group]').forEach(button=>button.onclick=()=>{redesign.group=button.dataset.finGroup;renderRedesignFinance();});
+    $$('[data-fin-start]').forEach(button=>button.onclick=()=>rFinanceDrill(button.dataset.finStart,button.dataset.finEnd));
+    $$('[data-fin-category]').forEach(button=>button.onclick=()=>rFinanceDrill(localISO(a.start),localISO(a.end),button.dataset.finCategory));
+    $('#a2ClearCategory')?.addEventListener('click',()=>{redesign.category='';renderRedesignFinance();});
     $('#a2Transfer')?.addEventListener('click', () => openHomeOperation('transfer'));
     $$('[data-a2-account]').forEach(button => button.onclick = () => {
       const account = state.accounts.find(item => item.id === button.dataset.a2Account);
@@ -5305,7 +5384,7 @@ ${JSON.stringify(state, null, 2)}
       redesign.operationLimit = 40;
       rOperationList(a);
       $('#a2Search').oninput = event => { redesign.query = event.target.value; redesign.operationLimit = 40; rOperationList(a); };
-      $('#a2OperationFilter').onchange = event => { redesign.operation = event.target.value; redesign.operationLimit = 40; rOperationList(a); };
+      $('#a2OperationFilter').onchange = event => { redesign.operation = event.target.value; redesign.category=''; renderRedesignFinance(); };
     }
     if (financeTab === 'obligations') bindFinanceActions();
   }
