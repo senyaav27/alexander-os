@@ -1,0 +1,353 @@
+/* Emerald interface for the primary mobile screens. */
+body.a2-redesign, html:has(body.a2-redesign) {
+  color-scheme: dark;
+  background: #010604;
+  color: #f4faf7;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+}
+body.a2-redesign {
+  --a2-mint: #46ffbb;
+  --a2-muted: #b2c6c0;
+  --a2-border: #214039;
+  --a2-panel: linear-gradient(155deg,#0d251e 0%,#05120e 51%,#04100c 100%);
+}
+.a2-redesign .app-shell {
+  position: relative;
+  width: 100%;
+  max-width: 550px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 0 max(16px,env(safe-area-inset-left)) 0 max(16px,env(safe-area-inset-right));
+  isolation: isolate;
+  background: #010604;
+}
+.a2-redesign .app-shell::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0 0 auto;
+  height: 180px;
+  background: linear-gradient(0deg,#010604 4%,transparent 56%),linear-gradient(90deg,#010604 25%,transparent 72%),
+    url("assets/redesign/mountain.webp") right 9px top 40px / 74% auto no-repeat, #020d10;
+  mask-image: linear-gradient(#000 65%,transparent);
+}
+.a2-redesign :is(.topbar,.content) {max-width:none;width:100%;background:transparent;border:0;box-shadow:none}
+.a2-redesign .topbar {
+  display:flex;align-items:center;gap:10px;position:relative;inset:auto;min-height:60px;
+  padding:calc(10px + env(safe-area-inset-top)) 6px 7px;margin:0;
+}
+.a2-redesign .topbar-brand {display:flex;align-items:center;gap:10px;min-width:0;margin-right:auto;background:none;border:0;padding:0;text-align:left;color:inherit}
+.a2-redesign .brand-mark {width:33px;height:33px;display:grid;place-items:center;background:none;border:0;box-shadow:none;flex:none}
+.a2-redesign .brand-mark img,.a2-redesign .splash-logo {width:100%;height:auto;filter:hue-rotate(62deg) saturate(1.5) drop-shadow(0 0 8px #0df6a34a)}
+.a2-redesign .splash-logo {width:58px}
+.a2-redesign .brand-line {font-size:clamp(16px,4.5vw,24px);font-weight:750;white-space:nowrap;color:#f2fff9;letter-spacing:-.035em}
+.a2-redesign .a2-notifications {display:grid;place-items:center;flex:none;color:#f3fcf8;background:none;border:0;width:32px;height:38px;padding:4px}
+.a2-notifications svg {width:24px;height:24px}
+.a2-redesign .aos-sheet-trigger {display:none}
+.a2-redesign[data-screen="assistant"] .aos-sheet-trigger {
+  display:flex;align-items:center;gap:5px;padding:5px 7px;min-height:30px;width:auto;min-width:0;
+  border:1px solid #3a5b4c;border-radius:30px;color:#f3fcf8;background:#04150fd9;font-size:clamp(9px,2.5vw,13px);white-space:nowrap;
+}
+.a2-google {font-size:16px;font-weight:850;background:conic-gradient(#4285f4 20%,#34a853 40%,#fbbc05 65%,#ea4335 83%,#4285f4 93%);color:transparent;background-clip:text}
+.aos-sheet-trigger i {width:7px;height:7px;background:#ff757c;border-radius:50%;flex:none}
+.aos-sheet-trigger[data-sync-state="success"] i {background:#1af2ab}
+.aos-sheet-trigger[data-sync-state="pending"] i {background:#ffd672}
+.a2-redesign .global-add {display:none}
+.a2-redesign:is([data-screen="finance"],[data-screen="growth"]) .global-add {
+  display:grid;place-items:center;position:absolute;z-index:3;right:3px;
+  top:calc(64px + env(safe-area-inset-top));width:42px;height:42px;border-radius:13px;color:#001b10;
+  background:linear-gradient(150deg,#94ffd2,#13eea0 70%);box-shadow:0 4px 20px #00f49c45;border:0;
+}
+.a2-redesign .global-add img {width:24px;height:24px;filter:brightness(0)}
+.a2-redesign .a2-date-label {display:none}
+.a2-redesign[data-screen="dashboard"] .a2-date-label {display:block;color:var(--a2-muted);margin:0 0 0 5px;position:relative;z-index:1}
+.a2-redesign .content {padding:0 0 calc(88px + env(safe-area-inset-bottom));margin:0;display:block;min-width:0}
+.a2-redesign .content > *, .a2-dashboard > * {margin:0 0 9px}
+.a2-redesign .a2-heading {min-height:71px;padding:0 47px 5px 4px;position:relative}
+.a2-redesign[data-screen="assistant"] .a2-heading {padding-right:0}
+.a2-heading h1 {font:760 clamp(27px,7vw,37px)/1.05 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.045em;margin:0 0 4px;color:#fafbfa}
+.a2-heading p {color:#d3dfdc;font-size:clamp(12px,3.4vw,15px);line-height:1.25;margin:0}
+.a2-redesign :is(.a2-card,.a2-period,.a2-segments,#a2Search) {
+  color:#f3fbf8;background:var(--a2-panel);border:1px solid var(--a2-border);
+  border-radius:18px;box-shadow:inset 0 1px 11px #78ffcd0b;min-width:0;
+}
+.a2-redesign .a2-card {padding:12px 13px}
+.a2-redesign .a2-card :is(h2,h3,p) {margin:0 0 4px;overflow-wrap:anywhere}
+.a2-redesign .a2-card h2,.a2-section-head h2 {font-size:clamp(14px,4vw,20px);line-height:1.15;letter-spacing:-.03em;color:#f4faf7}
+.a2-redesign .a2-card small,.a2-redesign .a2-row small {display:block;color:var(--a2-muted);font-size:11px;line-height:1.3}
+.a2-redesign .a2-card strong {line-height:1.1}
+.a2-redesign .a2-card .a2-empty,.a2-redesign .a2-empty {color:var(--a2-muted);font-size:12px;padding:8px 0;margin:0}
+.a2-redesign .a2-two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.a2-redesign .a2-two .a2-card {margin:0}
+.a2-value span {display:flex;align-items:center;gap:5px;font-size:clamp(10px,3.05vw,14px);line-height:1.15}
+.a2-value svg {color:var(--a2-mint);flex:none;width:17px;height:17px}
+.a2-value strong,.a2-card .a2-total {display:block;margin-top:4px;font-size:clamp(18px,5.1vw,29px);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.a2-redesign .a2-total {font-size:clamp(25px,7vw,42px)}
+.a2-redesign .a2-section-head,.a2-capital-head {display:flex;align-items:center;justify-content:space-between;gap:7px}
+.a2-redesign .a2-section-head {margin:12px 0 7px}
+.a2-redesign .a2-card .a2-section-head {margin:0 0 8px}
+.a2-redesign .a2-section-head h2 {margin:0}
+.a2-redesign .a2-section-head > strong {font-size:19px;white-space:nowrap}
+.a2-redesign .a2-badge {display:inline-block;background:#0a3426;color:#8ff7cd;border:1px solid #1e503c;padding:3px 8px;border-radius:30px;font-size:11px;white-space:nowrap}
+.a2-redesign .a2-tile {display:grid;place-items:center;color:#51ffbc;background:linear-gradient(145deg,#104f38,#042419);border:1px solid #184733;border-radius:11px;min-width:34px;width:37px;height:37px;flex:none;box-shadow:inset 0 1px 9px #4dfeb215}
+.a2-tile svg {filter:drop-shadow(0 0 5px #25ff9d67)}
+.a2-redesign .a2-segments {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;padding:4px;margin-bottom:9px}
+.a2-redesign .a2-segments button {background:none;border:0;color:#edf8f4;border-radius:12px;padding:7px 3px;min-height:32px;font-size:clamp(10px,3vw,14px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.1}
+.a2-redesign .a2-segments button[aria-pressed="true"],.a2-redesign .a2-primary {
+  color:#002719;background:linear-gradient(165deg,#80ffce,#16f0ac 62%,#04d68b);
+  box-shadow:0 0 14px #21ffad44;font-weight:750;border:0;
+}
+.a2-redesign .a2-subsegments button {min-height:25px;padding:5px 4px;font-size:clamp(9px,2.7vw,12px)}
+.a2-redesign .a2-capital-head .a2-segments,.a2-redesign .a2-section-head .a2-segments {margin:0;min-width:125px}
+.a2-redesign .a2-capital-head button {min-height:25px}
+.a2-redesign .a2-capital {position:relative;overflow:hidden;min-height:89px}
+.a2-capital .hero-sparkline {position:absolute;inset:auto 10px 4px 41%;width:auto;height:42px;color:var(--a2-mint);filter:drop-shadow(0 0 6px #22ffad8a);pointer-events:none}
+.a2-capital .hero-sparkline svg {width:100%;height:100%}
+.a2-redesign .a2-available {position:relative;isolation:isolate;display:grid;justify-items:center;align-content:center;height:166px;overflow:hidden;padding:12px 0 9px;text-align:center;margin-top:-2px}
+.a2-orbit {position:absolute;z-index:-1;top:0;width:min(68%,270px);aspect-ratio:1;border-radius:50%;background:conic-gradient(from 224deg,#0d4935,#00ed8e 33%,#68ffcd 41%,#132c27 42% 100%);mask-image:radial-gradient(circle,transparent 64%,#000 65% 71%,transparent 72%);filter:drop-shadow(0 0 10px #10ff96);opacity:.88}
+.a2-available p {color:#eaf4ef;font-size:13px;margin:7px 0 1px}
+.a2-available strong {font-size:clamp(33px,9vw,51px);font-weight:780;letter-spacing:-.04em;line-height:1.05;margin:0 0 10px}
+.a2-redesign :is(.a2-primary,.a2-action) {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:37px;padding:5px 14px;border-radius:16px;font-size:13px}
+.a2-redesign .a2-action {width:100%;color:var(--a2-mint);background:linear-gradient(150deg,#0d3929,#061b13);border:1px solid #236b50;font-weight:700;min-height:44px}
+.a2-bars {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;align-items:end;padding:4px 0 0}
+.a2-bars > div {display:grid;grid-template-rows:13px 39px 13px;align-items:end;text-align:center;gap:2px}
+.a2-bars span {height:var(--size);display:block;border-radius:6px 6px 3px 3px;background:linear-gradient(#557a70,#12392e)}
+.a2-bars .today span {background:linear-gradient(#9cff8d,#09a862);box-shadow:0 0 10px #36ff7c55}
+.a2-redesign .a2-reserve {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
+.a2-reserve h2 {display:flex;align-items:center;gap:6px}
+.a2-reserve h2 svg {color:var(--a2-mint)}
+.a2-redesign .a2-reserve p {margin:5px 0 7px}
+.a2-redesign .a2-reserve p small {display:inline}
+.a2-reserve p strong {font-size:17px;white-space:nowrap}
+.a2-ring {--ring-size:63px;display:grid;place-items:center;position:relative;width:var(--ring-size);height:var(--ring-size);border-radius:50%;background:conic-gradient(#39ffb6 0,var(--a2-mint) var(--value),#284138 var(--value));isolation:isolate}
+.a2-ring::before {content:"";position:absolute;z-index:-1;inset:6px;border-radius:50%;background:#04120e}
+.a2-ring strong {font-size:17px}
+.a2-progress {width:100%;height:6px;display:block;appearance:none;border:0;background:#15382b;border-radius:10px;overflow:hidden}
+.a2-progress::-webkit-progress-bar {background:#15382b;border-radius:10px}
+.a2-progress::-webkit-progress-value {background:linear-gradient(90deg,#7cffcc,#0be89c);border-radius:10px}
+.a2-progress::-moz-progress-bar {background:#27f6aa;border-radius:10px}
+.a2-redesign .a2-row {display:flex;width:100%;align-items:center;gap:8px;text-align:left;margin:0 0 5px;padding:7px 8px;min-height:47px;border-radius:14px}
+.a2-row > b {white-space:nowrap;font-size:clamp(11px,3.4vw,17px)}
+.a2-row > svg {width:15px;flex:none;color:#b9d2ca}
+.a2-row-body {flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.a2-row-body > strong {font-size:clamp(12px,3.55vw,16px)}
+.a2-row-body .a2-progress {margin-top:3px}
+.a2-share {display:flex;align-items:center;gap:4px;padding-right:2px}
+.a2-redesign button.a2-card:active,.a2-redesign .a2-action:active {filter:brightness(1.18)}
+.a2-redesign .a2-green,.a2-redesign .a2-accent strong {color:var(--a2-mint)}
+.a2-redesign .a2-period {display:flex;align-items:center;gap:7px;min-height:39px;padding:6px 10px;font-size:13px;font-weight:650}
+.a2-period svg {color:var(--a2-mint);width:17px}
+.a2-period span {flex:1;text-transform:capitalize}
+.a2-redesign .a2-period input {width:2.1rem;min-width:0;height:26px;padding:0;background:none;border:0;color:transparent;margin-left:auto;position:relative}
+.a2-period input::-webkit-calendar-picker-indicator {position:absolute;inset:0;width:100%;height:100%;padding:0;cursor:pointer}
+.a2-redesign #a2Search {width:100%;min-height:38px;padding:5px 13px;margin-bottom:5px;font-size:14px}
+.a2-redesign #a2OperationFilter {background:#0a201a;color:#f5faf8;border:1px solid #2a5043;border-radius:20px;padding:4px 8px;font-size:12px}
+.a2-date {font-size:13px;color:var(--a2-muted);margin:9px 0 5px}
+.a2-categories {display:flex;align-items:center;gap:10px}
+.a2-donut {width:38%;aspect-ratio:1;flex:none;display:grid;align-content:center;justify-items:center;border-radius:50%;position:relative;isolation:isolate;background:conic-gradient(var(--slices));font-size:clamp(13px,3.6vw,20px)}
+.a2-donut::before {content:"";position:absolute;inset:13%;border-radius:50%;z-index:-1;background:#051611}
+.a2-redesign .a2-donut small {font-size:9px}
+.a2-categories ul {flex:1;list-style:none;padding:0;margin:0;min-width:0}
+.a2-categories li {display:grid;grid-template-columns:6px minmax(0,1fr) auto auto;gap:4px;align-items:center;padding:5px 0;border-bottom:1px solid #264139;font-size:10px}
+.a2-categories li i {width:6px;height:6px;border-radius:50%}
+.a2-categories li span {overflow-wrap:anywhere}
+.a2-categories li b {white-space:nowrap}
+.a2-flow {display:block;width:100%;max-height:160px;overflow:visible}
+.a2-flow text {fill:#bed5cc;font-size:9px}
+.a2-debt-summary .a2-ring {--ring-size:82px}
+.a2-redesign .a2-debt-summary {grid-template-columns:auto minmax(0,1fr)}
+.a2-debt-title {display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;padding:0;background:none;color:inherit;margin-bottom:7px}
+.a2-debt-title strong {flex:1}
+.a2-debt-title b {white-space:nowrap}
+.a2-debt .a2-two {border-top:1px solid #1b382e;margin-top:9px;padding-top:7px;font-size:13px}
+.a2-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.a2-redesign .a2-stats .a2-card {padding:8px}
+.a2-stats .a2-value span {font-size:11px}
+.a2-thumb {width:58px;height:55px;object-fit:cover;border-radius:9px;flex:none;display:block}
+.a2-fund {min-height:74px}
+.a2-redesign .a2-wish-fund {min-height:91px;background:url("assets/redesign/gift.webp") right center / auto 100% no-repeat,var(--a2-panel)}
+.a2-insight {display:flex;align-items:center;gap:12px;min-height:92px}
+.a2-insight .a2-tile {width:49px;height:49px}
+.a2-insight .a2-badge {margin-bottom:6px}
+.a2-redesign .bottom-nav {
+  z-index:15;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
+  position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);width:min(calc(100% - 18px),532px);
+  max-width:none;height:auto;min-height:59px;padding:6px 4px calc(7px + env(safe-area-inset-bottom));
+  border:1px solid #18362d;border-bottom:0;border-radius:25px 25px 0 0;
+  background:linear-gradient(#071912f8,#030b08fc);box-shadow:0 -6px 23px #0009;backdrop-filter:blur(12px);
+}
+.a2-redesign .bottom-nav .nav-item {color:#bacdc6;min-width:0;background:none;display:grid;justify-items:center;gap:2px;border:0;padding:2px;min-height:42px}
+.a2-redesign .nav-item svg {width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.a2-redesign .nav-item small {font-size:11px;color:inherit}
+.a2-redesign .nav-item.active {color:var(--a2-mint);font-weight:750}
+.a2-redesign .nav-item.active svg {filter:drop-shadow(0 0 8px #12fa97)}
+.a2-redesign .nav-item.active:is([data-screen="dashboard"],[data-screen="finance"]) svg {fill:#25f5a94c}
+.a2-redesign .nav-item.active::before,.a2-redesign .nav-item.active::after {display:none}
+.a2-redesign .a2-sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.a2-redesign .aos-sync-dialog {color:#effcf5;background:#061911;border-color:#275340}
+.a2-redesign .aos-sync-panel {background:var(--a2-panel);color:#effcf5}
+.a2-redesign .aos-sync-dialog #aosSyncLogin {background:linear-gradient(145deg,#6affc2,#12e9a1);color:#002a1b}
+.a2-redesign .aos-sync-status-line {margin:0;color:#c6eadb;font-size:12px}
+.a2-redesign :focus-visible {outline:2px solid #62ffcc;outline-offset:2px}
+@media (max-width:360px) {
+  .a2-redesign .app-shell {padding-left:11px;padding-right:11px}
+  .a2-redesign .topbar {gap:5px}
+  .a2-redesign .a2-notifications {width:25px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .a2-redesign *, .a2-redesign *::before {animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+/* The shared v15 styles still supply the existing forms and settings. */
+html:has(body.a2-redesign),body.a2-redesign {background:#010604!important;color:#f4faf7!important}
+body.a2-redesign[data-screen] .app-shell {
+  width:min(100%,480px)!important;max-width:480px!important;background:#010604!important;
+  padding:0 max(15px,env(safe-area-inset-right)) 0 max(15px,env(safe-area-inset-left))!important;
+}
+body.a2-redesign[data-screen] .topbar {
+  position:relative!important;z-index:3!important;inset:auto!important;background:transparent!important;
+  min-height:calc(60px + env(safe-area-inset-top))!important;
+  padding:calc(9px + env(safe-area-inset-top)) 4px 6px!important;gap:8px!important;border:0!important;
+}
+body.a2-redesign[data-screen] .brand-line {display:block;color:#f3fff9!important;font-size:clamp(15px,4.5vw,23px)!important}
+body.a2-redesign[data-screen] .topbar .brand-mark {width:31px!important;height:31px!important;flex-basis:31px!important;background:none!important}
+body.a2-redesign[data-screen] .topbar .top-add {width:42px!important;height:42px!important;background:linear-gradient(150deg,#94ffd2,#13eea0 70%)!important}
+body.a2-redesign[data-screen="assistant"] .topbar .aos-sheet-trigger {min-width:0!important;width:auto!important;height:32px!important;background:#051913eb!important}
+body.a2-redesign[data-screen] .content {
+  background:transparent!important;padding:0 0 calc(78px + env(safe-area-inset-bottom))!important;overflow:visible!important;
+}
+body.a2-redesign[data-screen] .bottom-nav {
+  display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;width:min(calc(100% - 14px),466px)!important;
+  padding:5px 3px calc(7px + env(safe-area-inset-bottom))!important;border-radius:24px 24px 0 0!important;
+  border:1px solid #203f34!important;border-bottom:0!important;background:linear-gradient(#071912,#030b08)!important;
+  box-shadow:0 -6px 23px #0009!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item {
+  display:grid!important;min-height:49px!important;height:auto!important;gap:3px!important;
+  padding:4px 2px!important;color:#b5c9c1!important;background:transparent!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active {color:var(--a2-mint)!important}
+body.a2-redesign[data-screen] .bottom-nav .nav-item svg {
+  width:25px!important;height:25px!important;padding:0;background:none!important;
+  stroke-width:1.55!important;border-radius:0;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active svg {filter:drop-shadow(0 0 7px #16fa97)!important}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active:is([data-screen="dashboard"],[data-screen="finance"]) svg {fill:#25f5a957!important}
+body.a2-redesign[data-screen] .bottom-nav .nav-item small {font-size:11px!important}
+.a2-redesign .app-shell::before {
+  height:168px;
+  background:linear-gradient(0deg,#010604 0%,transparent 46%),linear-gradient(90deg,#010604 12%,#010604a1 30%,transparent 65%),
+    url("assets/redesign/mountain.webp") right 0 top 32px / 85% auto no-repeat,#020d10;
+}
+.a2-redesign .a2-date-label::first-letter {text-transform:uppercase}
+.a2-redesign .a2-capital-head > .a2-tile {width:29px;height:29px;min-width:29px}
+.a2-redesign .a2-debt-title .a2-tile {background:linear-gradient(135deg,#126347,#062f22)}
+.a2-redesign .a2-sync-summary {display:grid;gap:5px}
+
+/* Shared palette for settings, editors, dialogs, security and legacy utility screens. */
+:root[data-aos-ui="emerald"] {
+  --a2-accent:#46ffbb;
+  --a2-accent-start:#8dffd5;
+  --a2-accent-end:#03da8e;
+  --a2-surface:#071912;
+  --a2-control:#10291f;
+  --a2-deep:#05100c;
+  --a2-ink:#f2fcf7;
+  --a2-sub:#a8c4ba;
+  --a2-outline:#24493c;
+  --a2-glow:color-mix(in srgb,var(--a2-accent) 20%,transparent);
+  --a2-button:linear-gradient(155deg,var(--a2-accent-start),var(--a2-accent-end));
+  --aos16-lime:var(--a2-accent);--aos16-accent:var(--a2-accent);
+  --aos16-canvas:#010604;--aos16-card:var(--a2-surface);--aos16-card-hi:var(--a2-control);
+  --aos16-control:var(--a2-control);--aos16-nav:var(--a2-deep);
+  --aos16-ink:var(--a2-ink);--aos16-sub:var(--a2-sub);--aos16-outline:var(--a2-outline);
+  --aos16-outline2:var(--a2-glow);--aos16-track:#174034;
+  --ios-lime:var(--a2-accent);--ios-lime-bright:var(--a2-accent-start);--ios-positive:var(--a2-accent);
+  --ios-lime-ink:#00271c;--ios-ink:var(--a2-ink);--ios-muted:var(--a2-sub);--ios-canvas:#010604;
+  --ios-control:var(--a2-control);--ios-border:var(--a2-outline);--ios-inset:var(--a2-deep);
+  --ios-surface:linear-gradient(150deg,var(--a2-control),var(--a2-surface) 72%);
+  --ios-highlight:radial-gradient(ellipse at top left,var(--a2-glow),transparent 65%),var(--a2-surface);
+  --bg:#010604;--bg-soft:#010604;--surface:var(--a2-surface);--surface-2:var(--a2-control);--surface-3:#104035;
+  --text:var(--a2-ink);--muted:var(--a2-sub);--line:var(--a2-outline);--line-strong:#396454;
+  --accent:var(--a2-accent);--accent-2:var(--a2-accent-end);--accent-soft:var(--a2-glow);--success:var(--a2-accent);
+  --app-bg:#010604;--app-bg-2:#010604;--app-sheet:var(--a2-surface);--app-card:var(--a2-surface);
+  --app-card-2:var(--a2-control);--app-control:var(--a2-control);--app-text:var(--a2-ink);--app-muted:var(--a2-sub);
+  --app-line:var(--a2-outline);--app-accent:var(--a2-accent);--app-accent-2:var(--a2-accent-end);
+  --aos-green:var(--a2-accent);--aos-green-2:var(--a2-accent-end);--aos-green-soft:var(--a2-glow);
+  --aos152-green:var(--a2-accent);--aos152-green-2:var(--a2-accent-end);--aos152-bg:#010604;
+  --aos152-card:var(--a2-surface);--aos152-card-2:var(--a2-control);--aos152-line:var(--a2-outline);
+  --aos152-text:var(--a2-ink);--aos152-muted:var(--a2-sub);--aos152-line-strong:#397c67;
+  --sai-green:var(--a2-accent);--sai-green-soft:var(--a2-glow);--sai-card:var(--a2-surface);
+  --sai-card-2:var(--a2-control);--sai-text:var(--a2-ink);--sai-muted:var(--a2-sub);
+  color-scheme:dark;
+}
+:root[data-aos-tone="black"] {--a2-surface:#07110d;--a2-control:#11221a;--a2-outline:#223b31}
+:root[data-aos-tone="neonlime"] {--a2-accent:#53ffdc;--a2-accent-start:#8affea;--a2-accent-end:#12d9b1}
+body.a2-redesign {--a2-mint:var(--a2-accent);--a2-panel:linear-gradient(155deg,var(--a2-control),var(--a2-deep) 66%)}
+body.a2-redesign[data-screen] .topbar .brand-line {display:block!important}
+body.a2-redesign[data-screen] .topbar .brand-mark {box-shadow:none!important}
+body.a2-redesign[data-screen] .topbar-brand {min-height:36px!important}
+body.a2-redesign[data-screen] .topbar-copy {min-height:36px}
+body.a2-redesign:is([data-screen="finance"],[data-screen="growth"]) .topbar .top-add {position:absolute!important;top:calc(64px + env(safe-area-inset-top))!important;right:3px!important}
+.a2-redesign .a2-share progress {flex:1;min-width:0}
+.a2-redesign .a2-share small {flex:none;white-space:nowrap}
+.a2-redesign .a2-categories b,.a2-redesign .a2-categories small {white-space:nowrap}
+.a2-redesign .a2-period input {background:transparent!important;border:0!important;color:transparent!important;-webkit-text-fill-color:transparent}
+.a2-redesign #a2Search {background:var(--a2-panel)!important}
+.a2-redesign :is(dialog,.lock-card,.modal-card,.modal-head,.modal-actions,#aosSyncDialog,.aos-sync-head,.aos-sync-panel) {
+  background:var(--a2-surface)!important;color:var(--a2-ink)!important;border-color:var(--a2-outline)!important;
+}
+.a2-redesign :is(.modal,.lock-card,#aosSyncDialog,#aosFeatureDialog,.aos-account-sheet,.senyaav-ai-dialog) {
+  border:1px solid var(--a2-outline)!important;border-radius:23px!important;
+  box-shadow:0 16px 60px #0009,0 0 26px var(--a2-glow)!important;
+}
+.a2-redesign dialog::backdrop {background:#000a;backdrop-filter:blur(5px)}
+.a2-redesign :is(.settings-profile-card,.ios-settings-group,.settings-help-card,.a2-appearance,.profile-editor-head,.ios-notice) {
+  background:var(--a2-panel)!important;color:var(--a2-ink)!important;border:1px solid var(--a2-outline)!important;border-radius:17px!important;
+}
+.a2-redesign .profile-editor-head {padding:11px;margin:0 0 10px}
+.a2-redesign .a2-appearance {padding:12px;margin:12px 0}
+.a2-appearance h2 {margin:0 0 8px;font-size:16px}
+.a2-tone-picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.a2-redesign .a2-tone-picker button {
+  display:grid;justify-items:center;align-content:center;gap:5px;line-height:1.2;
+  min-height:51px;padding:5px 3px;color:var(--a2-ink);background:var(--a2-control);
+  border:1px solid var(--a2-outline);border-radius:12px;font-size:11px;
+}
+.a2-tone-picker i {display:block;width:17px;height:17px;border:1px solid #6dbf9c;border-radius:50%;background:var(--swatch)}
+.a2-redesign .a2-tone-picker [aria-pressed="true"] {border-color:var(--a2-accent);box-shadow:0 0 10px var(--a2-glow);color:var(--a2-accent)}
+.a2-redesign :is(.settings-row,.ios-settings-row) {color:var(--a2-ink)!important;border-color:var(--a2-outline)!important}
+.a2-redesign :is(.settings-avatar,.settings-icon,.security-shield,.ios-icon-tile) {
+  background:linear-gradient(140deg,#104b37,var(--a2-deep))!important;
+  border-color:var(--a2-outline)!important;color:var(--a2-accent)!important;
+}
+.a2-redesign .settings-avatar img {filter:hue-rotate(62deg) saturate(1.5)}
+.a2-redesign :is(.settings-row b,.ios-heading-icon,.link-btn,.positive,.ios-positive) {color:var(--a2-accent)!important}
+.a2-redesign :is(.danger,.danger-soft,.negative,.ios-negative,.settings-row.danger b) {color:#ff858d!important}
+.a2-redesign :is(.btn.primary,.ios-cta,.aos152-save,.a2-primary,.settings-row.featured .settings-icon,.a2-segments button[aria-pressed="true"],.ios-segments button[aria-pressed="true"],.aos-sync-panel button.action,#aosSyncLogin) {
+  background:var(--a2-button)!important;color:#00251a!important;
+  border-color:var(--a2-accent)!important;box-shadow:0 3px 15px var(--a2-glow)!important;
+}
+.a2-redesign :is(.btn.secondary,.icon-btn,.aos152-close,#aosSyncClose,.expense-category-chip) {
+  background:var(--a2-control)!important;color:var(--a2-ink)!important;border:1px solid var(--a2-outline)!important;
+}
+.a2-redesign :is(.expense-category-chip.active,.aos-sync-details[open] summary) {color:var(--a2-accent)!important;border-color:var(--a2-accent)!important}
+.a2-redesign :is(#modalClose,#aosSyncClose,.aos152-close) {border-radius:50%!important;width:34px!important;height:34px!important;min-width:34px!important}
+.a2-redesign :is(button,.a2-tone-picker button,.settings-row) {
+  -webkit-tap-highlight-color:transparent;
+  transition:filter 120ms ease,background-color 120ms ease,border-color 120ms ease,color 120ms ease;
+}
+.a2-redesign :is(button,.settings-row):active {filter:brightness(1.22)}
+.a2-redesign :is(#modalClose,#aosSyncClose,.aos152-close):active {color:var(--a2-accent)!important;border-color:var(--a2-accent)!important}
+.a2-redesign :is(input,textarea,select):focus {border-color:var(--a2-accent)!important;box-shadow:0 0 0 2px var(--a2-glow)!important}
+.a2-redesign :is(button,input,textarea,select):focus-visible {outline-color:var(--a2-accent)}
+.a2-redesign .aos-ios-sync-push {background:var(--a2-surface);border-color:var(--a2-outline)}
+
+@media (max-width:360px) {
+  body.a2-redesign[data-screen] .app-shell {padding-inline:max(11px,env(safe-area-inset-left)) max(11px,env(safe-area-inset-right))!important}
+  body.a2-redesign[data-screen] .topbar {gap:5px!important}
+  .a2-redesign .brand-line {letter-spacing:-.04em}
+  .a2-redesign .a2-segments button {padding-inline:1px}
+  .a2-redesign .a2-row {gap:6px}
+  .a2-redesign .a2-row > b {font-size:12px}
+}

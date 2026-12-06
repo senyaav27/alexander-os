@@ -1,29 +1,29 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-aos-ui="emerald">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#060a08" />
-<meta name="alexander-os-build" content="2.1.26-sheets-delete" />
+<meta name="alexander-os-build" content="2.0-redesign" />
 <meta name="description" content="Alexander OS - личная система финансов, задач, проектов и прогресса" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Alexander OS" />
 <link rel="manifest" href="manifest.webmanifest?v=2.1.14" />
 <script>
-  window.ALEXANDER_OS_BUILD = '2.1.26-sheets-delete';
+  window.ALEXANDER_OS_BUILD = '2.0-redesign';
 </script>
 <link rel="apple-touch-icon" href="icon-180.png?v=2.1.14" />
 <link rel="icon" href="icon-192.png?v=2.1.14" />
 <style id="startupSplashStyle">
-  html,body { background:#0F0F10; }
-  #appSplash {position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;min-height:100dvh;padding:calc(18px + env(safe-area-inset-top)) 24px calc(18px + env(safe-area-inset-bottom));background:#0F0F10;color:#fff;transition:opacity .28s ease,visibility .28s ease;touch-action:none}
+  html,body { background:#010604; }
+  #appSplash {position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;min-height:100dvh;padding:calc(18px + env(safe-area-inset-top)) 24px calc(18px + env(safe-area-inset-bottom));background:#010604;color:#fff;transition:opacity .28s ease,visibility .28s ease;touch-action:none}
   #appSplash.splash-hidden {opacity:0;visibility:hidden;pointer-events:none}
   #appSplash .splash-inner{display:grid;justify-items:center;gap:13px;transform:translateY(-3vh);text-align:center}
   #appSplash .splash-logo{display:block}
   #appSplash .splash-title{margin-top:6px;font:820 23px/1.05 system-ui,-apple-system,sans-serif;letter-spacing:-.04em}
 </style>
-<link rel="stylesheet" href="styles.css?v=2.1.26-sheets-delete" />
+<link rel="stylesheet" href="styles.css?v=2.0-redesign" />
 <link rel="stylesheet" href="styles-v15.css?v=15.8.0" />
 <link rel="stylesheet" href="finance-v151.css?v=15.8.0" />
 <link rel="stylesheet" href="features-v152.css?v=15.8.0" />
@@ -31,12 +31,13 @@
 <link rel="stylesheet" href="motion-v155.css?v=15.8.0" />
 <link rel="stylesheet" href="tasks-weekly.css?v=15.8.0" />
 <link rel="stylesheet" href="brand-theme.css?v=15.8.0-home2" />
-<link rel="stylesheet" href="iphone-interface.css?v=2.1.26-sheets-delete" />
-<link rel="stylesheet" href="sync-push.css?v=2.1.26-sheets-delete" />
-<link rel="stylesheet" href="expense-design.css?v=2.1.26-sheets-delete" />
-<title>Alexander OS 2.1</title>
+<link rel="stylesheet" href="iphone-interface.css?v=2.0-redesign" />
+<link rel="stylesheet" href="sync-push.css?v=2.0-redesign" />
+<link rel="stylesheet" href="expense-design.css?v=2.0-redesign" />
+<link rel="stylesheet" href="redesign.css?v=2.0" />
+<title>Alexander OS</title>
 </head>
-<body>
+<body class="a2-redesign">
 <div id="appSplash" role="status" aria-live="polite">
   <div class="splash-inner"><img class="splash-logo" src="assets/home/imgA.svg" alt="" width="58" height="58"><div class="splash-title">Alexander OS</div></div>
 </div>
@@ -44,20 +45,22 @@
   <header class="topbar">
     <button class="topbar-brand profile-settings-trigger" id="profileSettingsTrigger" type="button" aria-label="Открыть настройки">
       <div class="brand-mark" aria-hidden="true"><img src="assets/home/imgA.svg" alt="" width="24" height="24"></div>
-      <div class="topbar-copy"><div class="brand-line">Alexander OS <span>2.1</span></div><p class="eyebrow" id="todayLabel">Сегодня</p><h1 id="screenTitle">Главная</h1></div>
+      <div class="topbar-copy"><div class="brand-line">Alexander OS</div></div>
     </button>
     <button class="aos-sheet-trigger" id="aosSheetTrigger" type="button" aria-label="Синхронизация с Google Таблицами" title="Google Таблицы">
-      <img src="assets/home/imgIconSheets.svg" width="22" height="22" alt="">
+      <span class="a2-google" aria-hidden="true">G</span><i aria-hidden="true"></i><span>Синхронизация</span>
     </button>
+    <button id="a2Notifications" class="a2-notifications" type="button" aria-label="Уведомления"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 8-3 8-3 10h18c0-2-3-2-3-10m-8 12a2 2 0 0 0 4 0M12 2V1"/></svg></button>
+    <span id="screenTitle" class="a2-sr-only">Главная</span>
     <button class="global-add top-add" id="globalAdd" type="button" aria-label="Быстро добавить"><img src="assets/home/imgIconPlus.svg" width="22" height="22" alt=""></button>
   </header>
+  <p id="todayLabel" class="a2-date-label"></p>
   <main id="app" class="content" aria-live="polite"></main>
   <button class="floating-add" id="floatingAdd" type="button" aria-label="Быстро добавить" aria-hidden="true" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <nav class="bottom-nav" aria-label="Основная навигация">
     <button class="nav-item" type="button" data-screen="dashboard" aria-label="Главная"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></svg><small>Главная</small></button>
     <button class="nav-item" type="button" data-screen="finance" aria-label="Финансы"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a3 3 0 0 1-3-3V7m18 7h-5a1 1 0 0 0 0 3h5"/></svg><small>Финансы</small></button>
     <button class="nav-item" type="button" data-screen="growth" aria-label="Цели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 8-8m-1 0h2v2"/></svg><small>Цели</small></button>
-    <button class="nav-item" type="button" data-screen="tasks" aria-label="План"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v4m10-4v4M4 10h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><small>План</small></button>
     <button class="nav-item" type="button" data-screen="assistant" aria-label="AI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3c0 5-3 8-8 8 5 0 8 3 8 8 0-5 3-8 8-8-5 0-8-3-8-8Zm9 11v6m-3-3h6"/></svg><small>AI</small></button>
   </nav>
 </div>
@@ -66,9 +69,9 @@
   <p class="eyebrow">Alexander OS 2.1</p><h2>Разблокировка Face ID</h2><p id="lockHint">Подтверди вход, чтобы открыть личные данные.</p><div class="face-status" id="faceStatus"><span></span> Ожидание подтверждения</div><button class="btn primary full face-retry" type="button" id="unlockFaceId">Повторить Face ID</button><div class="lock-divider"><span>резервный вход</span></div><form id="unlockPinForm" class="lock-pin-form"><input id="unlockPin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PIN-код" aria-label="PIN-код"><button class="btn secondary" type="submit">Открыть</button></form><p class="lock-error" id="lockError"></p></div>
 </section>
 <dialog id="modal" class="modal"><form class="modal-card" id="modalForm" novalidate><div class="modal-head"><h2 id="modalTitle">Добавить</h2><button class="icon-btn" id="modalClose" type="button">✕</button></div><div id="modalBody"></div><div class="modal-actions" id="modalActions"><button class="btn secondary" id="modalCancel" type="button">Отмена</button><button class="btn primary" id="modalSubmit" type="submit">Сохранить</button></div></form></dialog>
-<script src="brand-sheets.js?v=2.1.26-sheets-delete" defer></script>
-<script src="senyaav-ai-v157.js?v=2.1.26-sheets-delete"></script>
-<script src="app.js?v=2.1.26-sheets-delete"></script>
-<script src="runtime-v155.js?v=2.1.26-sheets-delete"></script>
+<script src="brand-sheets.js?v=2.0-redesign" defer></script>
+<script src="senyaav-ai-v157.js?v=2.0-redesign"></script>
+<script src="app.js?v=2.0-redesign"></script>
+<script src="runtime-v155.js?v=2.0-redesign"></script>
 </body>
 </html>
