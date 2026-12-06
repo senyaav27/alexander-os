@@ -21,17 +21,7 @@ body.a2-redesign {
   isolation: isolate;
   background: #010604;
 }
-.a2-redesign .app-shell::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  inset: 0 0 auto;
-  height: 180px;
-  background: linear-gradient(0deg,#010604 4%,transparent 56%),linear-gradient(90deg,#010604 25%,transparent 72%),
-    url("assets/redesign/mountain.webp") right 9px top 40px / 74% auto no-repeat, #020d10;
-  mask-image: linear-gradient(#000 65%,transparent);
-}
+
 .a2-redesign :is(.topbar,.content) {max-width:none;width:100%;background:transparent;border:0;box-shadow:none}
 .a2-redesign .topbar {
   display:flex;align-items:center;gap:10px;position:relative;inset:auto;min-height:60px;
@@ -234,11 +224,7 @@ body.a2-redesign[data-screen] .bottom-nav .nav-item svg {
 body.a2-redesign[data-screen] .bottom-nav .nav-item.active svg {filter:drop-shadow(0 0 7px #16fa97)!important}
 body.a2-redesign[data-screen] .bottom-nav .nav-item.active:is([data-screen="dashboard"],[data-screen="finance"]) svg {fill:#25f5a957!important}
 body.a2-redesign[data-screen] .bottom-nav .nav-item small {font-size:11px!important}
-.a2-redesign .app-shell::before {
-  height:168px;
-  background:linear-gradient(0deg,#010604 0%,transparent 46%),linear-gradient(90deg,#010604 12%,#010604a1 30%,transparent 65%),
-    url("assets/redesign/mountain.webp") right 0 top 32px / 85% auto no-repeat,#020d10;
-}
+
 .a2-redesign .a2-date-label::first-letter {text-transform:uppercase}
 .a2-redesign .a2-capital-head > .a2-tile {width:29px;height:29px;min-width:29px}
 .a2-redesign .a2-debt-title .a2-tile {background:linear-gradient(135deg,#126347,#062f22)}
@@ -392,14 +378,7 @@ body.a2-redesign[data-screen] .bottom-nav {
 }
 
 /* Dashboard-specific framing keeps the mountain continuous behind the balance. */
-body.a2-redesign[data-screen="dashboard"] .app-shell::before {
-  height:calc(268px + env(safe-area-inset-top));
-  background:
-    linear-gradient(180deg,#01060430 0%,transparent 29%,#01060421 51%,#010604 94%),
-    linear-gradient(90deg,#010604e8 0%,#01060463 41%,transparent 76%),
-    url("assets/redesign/mountain-home.webp") right top / 100% auto no-repeat,#010604;
-  mask-image:none;
-}
+
 body.a2-redesign[data-screen="dashboard"] .topbar {-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
 .a2-redesign .a2-available .a2-add-operation {
   display:grid;place-items:center;
@@ -453,19 +432,8 @@ body.a2-redesign {
 body.a2-redesign[data-screen] .app-shell {
   padding-inline:max(17px,env(safe-area-inset-left)) max(17px,env(safe-area-inset-right))!important;
 }
-body.a2-redesign[data-screen] .app-shell::before {
-  height:calc(190px + env(safe-area-inset-top));
-  background:
-    linear-gradient(180deg,#03101352 0%,transparent 31%,#01060446 69%,#010604 100%),
-    linear-gradient(90deg,#010604ef 0%,#0106047a 33%,transparent 74%),
-    url("assets/redesign/mountain-home.webp") right top / 90% auto no-repeat,#010604;
-  mask-image:none;
-}
-body.a2-redesign[data-screen="dashboard"] .app-shell::before {
-  height:calc(269px + env(safe-area-inset-top));
-  background-size:auto,auto,100% auto,auto;
-  background-position:center,center,right 0 top 22px,center;
-}
+
+
 body.a2-redesign[data-screen] .topbar {
   -webkit-backdrop-filter:none!important;
   backdrop-filter:none!important;
@@ -791,15 +759,7 @@ body.a2-redesign :is(#modalClose,#aosSyncClose) {border-color:#346151!important}
 
 /* Dashboard hero: match the approved mountain-and-neon reference.
    Scoped to Home; balances and chart points remain live. */
-body.a2-redesign[data-screen="dashboard"] .app-shell::before {
-  height:calc(310px + env(safe-area-inset-top));
-  background:
-    linear-gradient(180deg,rgba(1,9,9,.24) 0%,rgba(1,9,8,.05) 31%,rgba(1,9,8,.25) 56%,#010604 94%),
-    linear-gradient(90deg,rgba(1,12,12,.36),transparent 76%),
-    url("assets/redesign/mountain-home.webp") right 0 top calc(35px + env(safe-area-inset-top)) / 100% auto no-repeat,
-    linear-gradient(180deg,#031217 0%,#031211 53%,#010604 100%);
-  mask-image:none;
-}
+
 body.a2-redesign[data-screen="dashboard"] .topbar {min-height:calc(59px + env(safe-area-inset-top))!important}
 body.a2-redesign[data-screen="dashboard"] .a2-date-label {font-size:clamp(13px,3.75vw,16px);color:#b8c9c8;margin:0 0 0 4px;line-height:1.3}
 body.a2-redesign[data-screen="dashboard"] .a2-available {
@@ -879,4 +839,88 @@ body.a2-redesign[data-screen="dashboard"] .a2-capital .hero-sparkline circle {fi
   body.a2-redesign[data-screen="dashboard"] .a2-available{height:184px;padding-top:19px}
   body.a2-redesign[data-screen="dashboard"] .a2-available strong{font-size:32px;margin-bottom:10px}
   body.a2-redesign[data-screen="dashboard"] .a2-capital{padding-inline:12px}
+}
+
+/* Emerald Ambient - approved variant 4.
+   Resolution-independent CSS lighting and curved highlights, shared by every route.
+   No background photos, animation, canvas, blur filters or additional downloads. */
+body.a2-redesign {
+  --a2-ambient:
+    radial-gradient(ellipse 100% 39% at 14% -9%,#010b0b 0%,#020d0c 68%,#0b392e 69%,#10493b 69.25%,#07504044 71%,transparent 88%),
+    radial-gradient(ellipse 65% 35% at 77% 28%,#0c624b40 0%,#063c3040 36%,transparent 80%),
+    radial-gradient(ellipse 80% 43% at -7% 58%,#0d574135 0%,transparent 76%),
+    radial-gradient(ellipse 116% 34% at 103% 104%,#010a09 0%,#02110f 60%,#075144 60.5%,#0d6a5052 61.1%,#08634c42 64%,transparent 88%),
+    linear-gradient(155deg,#020b0b 0%,#03211b 42%,#020f0e 72%,#010907 100%);
+  --a2-glass:
+    radial-gradient(ellipse at 8% 0%,#41cfa92a 0%,transparent 48%),
+    linear-gradient(150deg,rgba(11,42,34,.95),rgba(3,18,15,.96) 58%,rgba(4,26,20,.95));
+  --a2-glass-shadow:inset 0 1px 0 #8fffe52b,inset 0 -1px 0 #28ffb81c,inset 0 -8px 22px #00f3a30b,0 4px 12px #0005;
+  --a2-panel:var(--a2-glass);
+}
+html:has(body.a2-redesign) {background:#010907!important}
+body.a2-redesign {background:#010907!important}
+body.a2-redesign .app-shell,
+body.a2-redesign[data-screen] .app-shell {background:transparent!important}
+body.a2-redesign .app-shell::before {
+  content:"";position:fixed!important;z-index:-1;pointer-events:none;
+  top:0;bottom:auto;left:50%;right:auto;
+  width:min(100%,480px);height:100vh;height:100lvh;
+  transform:translateX(-50%);background:var(--a2-ambient)!important;
+  background-repeat:no-repeat;mask-image:none;-webkit-mask-image:none;
+}
+body.a2-redesign .topbar,body.a2-redesign[data-screen] .topbar,
+body.a2-redesign .content,body.a2-redesign[data-screen] .content {
+  background:transparent!important;
+}
+body.a2-redesign #appSplash,body.a2-redesign .lock-screen {
+  background:var(--a2-ambient)!important;
+  background-repeat:no-repeat;
+}
+body.a2-redesign :is(.a2-card,.a2-period,.a2-segments,#a2Search) {
+  border-color:#245247!important;
+  box-shadow:var(--a2-glass-shadow)!important;
+}
+body.a2-redesign .a2-card:not(.a2-wish-fund),
+body.a2-redesign[data-screen="dashboard"] .a2-capital {
+  background:var(--a2-glass)!important;
+  border-color:#2d6557!important;
+  box-shadow:var(--a2-glass-shadow)!important;
+}
+body.a2-redesign .a2-card.a2-wish-fund {
+  background:linear-gradient(90deg,#06291e 0%,#06291e80 51%,transparent 90%),url("assets/redesign/gift.webp") right center / auto 100% no-repeat,var(--a2-glass)!important;
+}
+body.a2-redesign .a2-row {border-color:#183f35!important}
+body.a2-redesign .a2-segments {
+  background:linear-gradient(155deg,#0d3127e8,#041510f5)!important;
+}
+body.a2-redesign[data-screen="dashboard"] .a2-capital-head .a2-segments {
+  background:#031b16c9!important;
+}
+body.a2-redesign :is(.a2-primary,.btn.primary,#aosSyncLogin,.aos152-save) {
+  background:linear-gradient(160deg,#8affdc 0%,#30ffc0 45%,#00df93 100%)!important;
+  box-shadow:inset 0 1px 0 #e1fff1a3,0 0 15px #15ffad40!important;
+}
+body.a2-redesign[data-screen="dashboard"] .a2-available .a2-add-operation {
+  background:linear-gradient(155deg,#8effda,#2dffc0 47%,#00df95)!important;
+  box-shadow:inset 0 1px 0 #eafff5a0,0 0 10px #00ffae78,0 0 24px #00eea04d!important;
+}
+body.a2-redesign[data-screen="dashboard"] .a2-available {
+  mask-image:linear-gradient(#000 0%,#000 90%,transparent 100%);
+  -webkit-mask-image:linear-gradient(#000 0%,#000 90%,transparent 100%);
+}
+body.a2-redesign[data-screen] .bottom-nav {
+  background:radial-gradient(ellipse at 50% 0%,#17463754,transparent 76%),linear-gradient(180deg,#09251deF,#03110efa)!important;
+  border-color:#285448!important;
+  box-shadow:inset 0 1px 0 #a9ffe526,0 -6px 22px #0007!important;
+}
+body.a2-redesign :is(.modal-card,#aosSyncDialog,.settings-profile-card,.ios-settings-group,.lock-card,.aos-account-sheet,.senyaav-ai-dialog,#aosFeatureDialog) {
+  background:var(--a2-glass)!important;
+  border-color:#28584b!important;
+}
+body.a2-redesign :is(.modal-card,#aosSyncDialog,.aos-account-sheet,.senyaav-ai-dialog,#aosFeatureDialog) {
+  box-shadow:0 16px 48px #0009,inset 0 1px 0 #a4ffe524!important;
+}
+body.a2-redesign :is(.modal-head,.modal-actions,.aos-sync-head) {background:transparent!important}
+body.a2-redesign :is(.aos-sync-panel,.a2-appearance,.settings-help-card,.profile-editor-head) {
+  background:var(--a2-glass)!important;border-color:#28584b!important;
 }
