@@ -351,3 +351,42 @@ body.a2-redesign:is([data-screen="finance"],[data-screen="growth"]) .topbar .top
   .a2-redesign .a2-row {gap:6px}
   .a2-redesign .a2-row > b {font-size:12px}
 }
+
+/* Keep scrolling on a single surface and keep the keyboard sheet readable. */
+body.a2-redesign[data-screen] .bottom-nav {
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+}
+.a2-redesign dialog::backdrop {
+  background:#000b;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.a2-redesign #modalBody,.a2-redesign .aos-sync-panel {
+  overscroll-behavior-y:contain;
+}
+.a2-redesign :is(.a2-primary,.a2-action,.a2-row,.a2-segments button,.bottom-nav button) {
+  touch-action:manipulation;
+}
+.a2-redesign .a2-insight {align-items:flex-start}
+.a2-redesign .a2-insight > div {min-width:0;flex:1}
+.a2-redesign .a2-insight-link {
+  display:flex;align-items:center;gap:8px;text-align:left;width:100%;padding:0;margin:2px 0 5px;
+  border:0;background:none;color:inherit;min-height:34px;font-size:15px;
+}
+.a2-redesign .a2-insight-link strong,.a2-redesign .a2-ai-excerpt {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
+  overflow-wrap:anywhere;
+}
+.a2-redesign .a2-ai-details {line-height:1.5;overflow-wrap:anywhere}
+.a2-redesign .a2-ai-details p {white-space:pre-line;margin:0 0 12px}
+.a2-redesign .a2-ai-details small {color:var(--a2-sub)}
+.a2-redesign .a2-categories li > span {hyphens:auto;overflow-wrap:break-word}
+.a2-redesign .a2-categories li > b {justify-self:end}
+.a2-redesign #aosSyncLast:empty,.a2-redesign #aosSyncPending:empty {display:none}
+@media (max-width:370px) {
+  .a2-redesign .a2-categories {gap:7px}
+  .a2-redesign .a2-donut {width:33%}
+  .a2-redesign .a2-donut strong {font-size:11px}
+  .a2-redesign .a2-categories li {font-size:9px}
+}
