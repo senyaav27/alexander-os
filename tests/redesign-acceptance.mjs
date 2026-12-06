@@ -125,7 +125,12 @@ try {
   await save('05-debts');
   await nav('growth');
   await save('06-goals');
+  const goalsMenuY = (await page.locator('[data-a2-goals="goals"]').boundingBox()).y;
+  assert.equal(await page.locator('[data-a2-goals="goals"]').innerText(),'Все цели');
   await goals('wish');
+  assert.equal((await page.locator('[data-a2-goals="goals"]').boundingBox()).y,goalsMenuY);
+  assert.match(await text('.a2-wish-budget'),/Всего нужно на желания 38\s*000/);
+  assert.match(await text('.a2-wish-budget'),/Осталось накопить 24\s*000/);
   assert.match(await text('[data-a2-life]'),/9\s*000/);
   await save('07-wishes');
   await page.locator('[data-a2-life="wish"]').click();

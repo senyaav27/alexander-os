@@ -549,3 +549,10 @@ body.a2-redesign[data-screen] .bottom-nav .nav-item.active svg {
   .a2-redesign .a2-heading h1 {font-size:28px}
   .a2-redesign .a2-segments button {font-size:10px}
 }
+
+/* Reserve the same subtitle space for every Goals tab. */
+.a2-redesign .a2-goals-heading {display:grid;grid-template-rows:auto auto;align-content:start}
+.a2-redesign .a2-goals-heading p {grid-area:2 / 1}
+.a2-redesign .a2-goals-heading-size {visibility:hidden;pointer-events:none}
+.a2-redesign .a2-wish-budget {display:grid;gap:4px;margin-top:8px}
+.a2-redesign .a2-wish-budget strong {font-size:inherit;color:var(--a2-accent);margin-inline-start:4px;white-space:nowrap}
