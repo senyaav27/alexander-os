@@ -412,6 +412,7 @@
     needsLogin = false;
     status('Доступ к Google получен. Проверяем запись данных…');
     refreshReadModels();
+    refreshBody();
     await sync(true);
   }
   async function googleApi(path, options = {}, spreadsheetId = cfg.spreadsheetId) {
@@ -426,6 +427,104 @@
     }
     return response.status===204?{}:response.json();
   }
+  // Private fitness workbook setting (never embed its ID in the public repository).
+  const BODY_SHEET_KEY = 'aos_body_sheet_id_v1';
+  const BODY_HEADERS = ['Дата','Вес, кг','Изменение к прошлому, кг','Изменение от старта, кг','Комментарий'];
+  let bodySheetId = '';
+  try {
+    bodySheetId = localStorage.getItem(BODY_SHEET_KEY) || '';
+    // A one-time private setup link uses a fragment, never a server query or repository constant.
+    const setupId = /^#body-sheet=([\w-]{15,200})$/.exec(location.hash)?.[1];
+    if(setupId&&setupId!==cfg.spreadsheetId&&setupId!==cfg.goalsSpreadsheetId){
+      localStorage.setItem(BODY_SHEET_KEY,setupId);
+      bodySheetId=setupId;
+      history.replaceState(history.state,'',location.pathname+location.search);
+    }
+  } catch (_) {}
+  let bodyBusy = false, bodyTimer = 0, bodyMessage = '';
+  function bodyStatus(message) {
+    bodyMessage=message;
+    if ($('aosBodyStatus')) $('aosBodyStatus').textContent=message;
+  }
+  function bodyDate(value) {
+    const s=String(value||'').trim();
+    const m=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s);
+    const iso=m?m[3]+'-'+m[2]+'-'+m[1]:s;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)||!Number.isFinite(Date.parse(iso))||new Date(iso+'T00:00:00Z').toISOString().slice(0,10)!==iso)throw Error('Некорректная дата веса');
+    return iso;
+  }
+  function bodyNumber(value) {
+    return Number(String(value??'').trim().replace(',','.'));
+  }
+  const bodyKey = log => log.date+'|'+String(Number(log.weight));
+  function parseBodyRows(values) {
+    if(JSON.stringify(values[0]?.slice(0,5))!==JSON.stringify(BODY_HEADERS))throw Error('Проверь заголовки листа «Вес»');
+    const seen=new Set(), logs=[];
+    for(const row of values.slice(1)){
+      if(!row.some(x=>String(x??'').trim()))continue;
+      const date=bodyDate(row[0]),weight=bodyNumber(row[1]);
+      if(!Number.isFinite(weight)||weight<30||weight>350)throw Error('Некорректный вес в таблице: '+date);
+      const log={date,weight,change:bodyNumber(row[2])||0,notes:String(row[4]||'')};
+      if(!seen.has(bodyKey(log))){seen.add(bodyKey(log));logs.push(log);}
+    }
+    return logs;
+  }
+  async function refreshBody() {
+    if(bodyBusy||!bodySheetId||!liveEnabled||!navigator.onLine||document.hidden||Date.now()>=expiresAt||typeof window.AlexanderSheetsBodyLogs!=='function')return;
+    if(document.getElementById('modal')?.open)return;
+    const sheetId=bodySheetId, token=accessToken;
+    const stillCurrent=()=>bodySheetId===sheetId&&accessToken===token&&liveEnabled;
+    const range=encodeURIComponent("'Вес'!A:E");
+    const path='/values/'+range;
+    const readRows=async()=>parseBodyRows((await googleApi(path+'?valueRenderOption=FORMATTED_VALUE',{},sheetId)).values||[]);
+    bodyBusy=true;
+    try{
+      let logs=await readRows();
+      if(!stillCurrent())return;
+      const known=new Set(logs.map(bodyKey));
+      const local=window.AlexanderSheetsBodyLogs().filter(log=>!String(log.id).startsWith('sheets-weight:')&&!known.has(bodyKey(log))).sort((a,b)=>a.date.localeCompare(b.date));
+      const additions=[];
+      for(const log of local){
+        if(known.has(bodyKey(log)))continue;
+        const date=bodyDate(log.date),weight=bodyNumber(log.weight);
+        if(!Number.isFinite(weight)||weight<30||weight>350)throw Error('Некорректный локальный вес');
+        const ordered=logs.slice().sort((a,b)=>a.date.localeCompare(b.date));
+        const first=ordered[0]?.weight??weight;
+        const prev=ordered.filter(x=>x.date<=date).at(-1)?.weight;
+        const delta=prev==null?'-':Math.round((weight-prev)*100)/100;
+        const [y,m,d]=date.split('-');
+        additions.push([d+'.'+m+'.'+y,weight,delta,Math.round((weight-first)*100)/100,String(log.notes||'')]);
+        logs.push({date,weight,change:typeof delta==='number'?delta:0,notes:String(log.notes||'')});
+        known.add(bodyKey(log));
+      }
+      if(additions.length){
+        // Append only; no existing fitness or financial cells are overwritten.
+        if(!stillCurrent())return;
+        await googleApi(path+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',body:JSON.stringify({values:additions})},sheetId);
+        logs=await readRows();
+        const confirmed=new Set(logs.map(bodyKey));
+        if(local.some(log=>!confirmed.has(bodyKey(log))))throw Error('Запись веса не подтверждена');
+      }
+      if(!stillCurrent())return;
+      if(window.AlexanderSheetsImportBodyLogs(logs)!==true){bodyStatus('Вес: ожидает закрытия формы');return;}
+      const last=logs.slice().reverse().sort((a,b)=>b.date.localeCompare(a.date))[0];
+      bodyStatus(last?'Вес: '+String(last.weight).replace('.',',')+' кг · синхронизирован':'Вес: журнал пуст');
+    }catch(error){if(stillCurrent())bodyStatus('Вес: '+error.message);}
+    finally{bodyBusy=false;}
+  }
+  function queueBody(){
+    if(!bodySheetId||!liveEnabled)return;
+    clearTimeout(bodyTimer);bodyTimer=setTimeout(refreshBody,1000);
+  }
+  function saveBodySource(){
+    const raw=$('aosGoogleBody').value.trim();
+    const id=/\/spreadsheets\/d\/([\w-]+)/.exec(raw)?.[1]||raw;
+    if(id&&!/^[\w-]{15,200}$/.test(id)){bodyStatus('Вес: неверная ссылка');return;}
+    if(id===cfg.spreadsheetId||id===cfg.goalsSpreadsheetId){bodyStatus('Вес: укажи отдельную таблицу питания и тренировок');return;}
+    try {localStorage.setItem(BODY_SHEET_KEY,id);}catch(_){bodyStatus('Вес: настройки не сохранены');return;}
+    bodySheetId=id;bodyStatus(id?'Вес: источник сохранён':'Вес: не подключён');queueBody();
+  }
+
   const quote = tab => "'"+tab.replace(/'/g,"''")+"'";
   async function ensureTabs(tabs) {
     const result=await googleApi('?fields=sheets.properties.title');
@@ -755,6 +854,8 @@
     $('aosGoogleClient').value = cfg.clientId || '';
     $('aosGoogleSheet').value = FINANCE_SHEET_URL;
     $('aosGoogleGoals').value = cfg.goalsSpreadsheetId || '';
+    $('aosGoogleBody').value=bodySheetId;
+    bodyStatus(bodyMessage||(bodySheetId?'Вес: источник сохранён':'Вес: не подключён'));
     $('aosIncludePlan').checked = !!cfg.includePlan;
     $('aosSyncSettings').open = !cfg.clientId || !cfg.spreadsheetId;
     $('aosSyncTools').open = false;
@@ -791,6 +892,7 @@
         <p id="aosSyncLast" class="aos-sync-status-line"></p>
         <p id="aosSyncPending" class="aos-sync-status-line"></p>
         <p id="aosReadModelStatus" class="aos-sync-status-line" aria-live="polite"></p>
+        <p id="aosBodyStatus" class="aos-sync-status-line" aria-live="polite"></p>
         <details id="aosSyncSettings" class="aos-sync-details">
           <summary>Настройки подключения</summary>
           <div class="aos-sync-fields">
@@ -803,6 +905,7 @@
             <label class="aos-sync-label">Таблица «Цели 2027»
               <input id="aosGoogleGoals" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ссылка или ID отдельной таблицы">
             </label>
+            <label class="aos-sync-label">Таблица «Питание и тренировки»<input id="aosGoogleBody" type="text" inputmode="url" autocomplete="off" placeholder="Ссылка на журнал веса"></label><button type="button" id="aosSaveBody">Сохранить источник веса</button>
             <label class="aos-sync-check"><input id="aosIncludePlan" type="checkbox">Синхронизировать задачи, проекты, цели, желания и мечты</label>
           </div>
         </details>
@@ -830,6 +933,8 @@
     statusNode=$('aosSyncStatus');
     for (const id of ['aosGoogleClient', 'aosGoogleSheet']) $(id).addEventListener('input', updateDialogActions);
     $('aosSheetTrigger').addEventListener('click',openDialog);
+    $('aosSaveBody').addEventListener('click',saveBodySource);
+    $('aosGoogleBody').addEventListener('change',saveBodySource);
     $('aosSyncClose').addEventListener('click',()=>dialog.close());
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
     $('aosIncludePlan').addEventListener('change', () => {
@@ -851,7 +956,7 @@
       catch (e) { status(e.message,'error'); }
       finally { authorizing = false; status(statusNode.textContent,statusNode.dataset.kind); }
     });
-    $('aosSyncNow').addEventListener('click',async()=>{try{fromInputs();if(!liveEnabled)throw new Error('Сначала войди через Google.');refreshReadModels();await sync(true);}catch(e){status(e.message,'error');}});
+    $('aosSyncNow').addEventListener('click',async()=>{try{fromInputs();if(!liveEnabled)throw new Error('Сначала войди через Google.');refreshReadModels();refreshBody();await sync(true);}catch(e){status(e.message,'error');}});
     $('aosResolveAccounts').addEventListener('click', () => {
       if (!accountConflict || !confirm('Заменить счета в Google Таблицах счетами с этого устройства? Текущие строки будут сохранены в резервной копии на устройстве.')) return;
       sync(true, false, accountConflict);
@@ -865,6 +970,7 @@
     $('aosSyncDisconnect').addEventListener('click',()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken,()=>{});accessToken='';expiresAt=0;lastSynced='';lastVerifiedAt='';liveEnabled=false;status('Google отключён. Локальные данные не удалены.','success');});
     observedPayload = JSON.stringify(sheetPayload());
     window.addEventListener('aos-finance-changed',onLocalFinanceChanged);
+    window.addEventListener('aos-finance-changed',queueBody);
     // A finance change is emitted by the installed Storage.setItem safeguard,
     // so the update is scheduled automatically without the Refresh button.
 
@@ -872,6 +978,7 @@
     window.addEventListener('storage',e=>{if(e.key===STATE_KEY){inMemoryFinance=null;queueSync();}});
     let lastRemoteAudit=0;
     function auditRemote(){
+      refreshBody();
       if(!liveEnabled||document.hidden||busy||!localPersisted||Date.now()-lastRemoteAudit<15000)return;
       lastRemoteAudit=Date.now();
       refreshReadModels();
@@ -888,6 +995,7 @@
     // Poll while open and authenticated; iOS suspends background timers.
     setInterval(auditRemote,60000);
     setInterval(queueSync,7000);
+    setInterval(refreshBody,15000);
     status('Настройки Google заполнены автоматически.');
     if (navigator.onLine) ensureGIS().catch(() => {});
   }
