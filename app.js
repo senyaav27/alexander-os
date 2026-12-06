@@ -5054,7 +5054,7 @@ ${JSON.stringify(state, null, 2)}
     const reserve = rPercent(a.cushion, reserveTarget);
     const next = state.goals.filter(goal => !rIsCushionGoal(goal) && !rGoalDone(goal) && goal.deadline && goal.deadline >= todayISO()).sort((x,y) => x.deadline.localeCompare(y.deadline))[0];
     app.innerHTML = `<div class="a2-dashboard">
-      <section class="a2-available"><div class="a2-orbit" aria-hidden="true"></div>${rIcon('wallet')}<p>Доступные деньги</p><strong>${money(a.freeBalance)}</strong><button id="a2AddOperation" class="a2-primary a2-add-operation" type="button" aria-label="Добавить операцию">${uiIcon('plus')}</button></section>
+      <section class="a2-available"><div class="a2-orbit" aria-hidden="true"></div>${rIcon('wallet')}<p>Доступные деньги</p><strong>${money(a.freeBalance)}</strong><button id="a2AddOperation" class="a2-primary a2-add-operation" type="button" aria-label="Добавить операцию">${uiIcon('plus')}<span>Добавить операцию</span></button></section>
       ${rCapitalCard(a,true)}
       <div class="a2-two">${rCard(rValue('Доход за месяц',money(a.monthIncome),'layers'))}${rCard(rValue('Расходы сегодня',money(a.todayExpense),'wallet'))}</div>
       ${rCard(rHeading('Расходы за неделю',`<strong>${money(a.weekExpense)}</strong>`) + `<div class="a2-bars">${week.map(d => `<div class="${d.today ? 'today' : ''}"><small>${d.value === null ? '' : shortMoney(d.value)}</small><span style="--size:${(d.value || 0)/max*100}%"></span><small>${d.label}</small></div>`).join('')}</div>`)}
@@ -5204,7 +5204,7 @@ ${JSON.stringify(state, null, 2)}
     const tabs = [['accounts','Счета'],['operations','Операции'],['overview','Аналитика'],['obligations','Долги']];
     const content = {accounts:rAccounts,operations:rOperations,overview:rAnalytics,obligations:rDebts};
     app.innerHTML = rHead('Финансы','Управление счетами и денежными потоками') +
-      rSegments('a2-finance',tabs,financeTab) + (financeTab === 'accounts' ? rCapitalCard(a,false) : '') + content[financeTab](a);
+      (financeTab === 'accounts' ? rCapitalCard(a,false) : '') + rSegments('a2-finance',tabs,financeTab) + content[financeTab](a);
     $$('[data-a2-finance]').forEach(button => button.onclick = () => {
       if (financeTab === button.dataset.a2Finance) return;
       financeTab = button.dataset.a2Finance;
