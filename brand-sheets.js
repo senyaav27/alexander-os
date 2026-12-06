@@ -331,7 +331,10 @@
   const imports=[];
   for(const [id,row] of remote){
     if(!local.has(id)){
-      if(known.has(id))throw Error('Операция удалена на устройстве. Проверь конфликт удаления: '+id);
+      if(known.has(id)){
+         if(previous.has(id)&&eq(row,previous.get(id)))continue;
+         throw Error('Операция удалена на устройстве, но таблица изменилась: '+id+'. Проверь конфликт удаления.');
+       }
       imports.push(row);continue;
     }
     const l=local.get(id), p=previous.get(id);
@@ -397,17 +400,20 @@
           throw new Error('В «' + tab.title + '» обнаружены пустые или повторяющиеся ID.');
         const localIds = new Set(ids);
         const remoteOnly = existing.slice(1).filter(row => !localIds.has(safe(row[0]).trim()));
-        const retainRemote = false;
-        if (remoteOnly.length && !retainRemote)
-          throw new Error('В «' + tab.title + '» есть записи вне локальной копии. Синхронизация остановлена для защиты таблицы.');
-        const values = [tab.headers, ...data[index].map(row => tab.title === 'AOS_Счета' ? [...row.slice(0, 7), syncedAt] : row)];
-        const commonRows = rows => rows.length ? [rows[0], ...rows.slice(1).filter(row => localIds.has(safe(row[0]).trim()))] : rows;
-        const incoming = comparisonRows(tab, retainRemote ? commonRows(existing) : existing);
-        const desired = comparisonRows(tab, values);
         const checkpointRows = previous[tab.title];
-        const verified = tab.title === 'AOS_Счета' && checkpointRows
-          ? comparisonRows(tab, checkpointRows)
-          : checkpointRows && retainRemote ? commonRows(checkpointRows) : checkpointRows;
+        const priorById = new Map((checkpointRows || []).slice(1).map(row => [safe(row[0]).trim(), row]));
+        const comparableRow = row => tab.title === 'AOS_Счета' ? row.slice(0, 7) : row;
+        // A remote row may be removed only if it was in the last verified snapshot
+        // and its content has not changed since that snapshot.
+        for (const row of remoteOnly) {
+          const prior = priorById.get(safe(row[0]).trim());
+          if (!prior || JSON.stringify(comparableRow(row)) !== JSON.stringify(comparableRow(prior)))
+            throw new Error('В «' + tab.title + '» есть новые или изменённые записи вне локальной копии. Синхронизация остановлена для защиты таблицы.');
+        }
+        const values = [tab.headers, ...data[index].map(row => tab.title === 'AOS_Счета' ? [...row.slice(0, 7), syncedAt] : row)];
+        const incoming = comparisonRows(tab, existing);
+        const desired = comparisonRows(tab, values);
+        const verified = checkpointRows;
         const rowKey = row => JSON.stringify(row);
         const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
         const desiredById = new Map(desired.slice(1).map(row => [row[0], rowKey(row)]));
@@ -438,8 +444,6 @@
           try { localStorage.setItem('aos_accounts_before_sync_' + cfg.spreadsheetId, JSON.stringify(existing)); }
           catch { throw new Error('Не удалось сохранить резервную копию счетов. Запись остановлена.'); }
         }
-        retainedRows += remoteOnly.length;
-        values.push(...remoteOnly);
         return { range: quote(tab.title) + '!A1', majorDimension: 'ROWS', values };
       });
       // Do not rewrite tabs whose content is already identical. Ignore account update timestamps.
@@ -456,7 +460,16 @@
         const fresh=await googleApi('/values:batchGet?'+query);
         if(JSON.stringify(fresh.valueRanges||[])!==JSON.stringify(before)||JSON.stringify(sheetPayload())!==fingerprint)throw Error('Данные изменились во время проверки. Повтори синхронизацию.');
         status('Записываем данные в Google Таблицы…');
-        await googleApi('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: changed }) });
+        // Explicit empty strings clear obsolete tail cells in the same values batch.
+        // Never clear an entire tab or any columns beyond its managed schema.
+        const writeData = changed.map(update => {
+          const index = updates.indexOf(update);
+          const width = tabs[index].headers.length;
+          const oldHeight = (before[index]?.values || []).length;
+          const padding = Array.from({length: Math.max(0, oldHeight - update.values.length)}, () => Array(width).fill(''));
+          return {...update, values: [...update.values, ...padding]};
+        });
+        await googleApi('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: writeData }) });
       }
       const verified = changed.length ? await googleApi('/values:batchGet?' + query) : current;
       tabs.forEach((tab, index) => {
