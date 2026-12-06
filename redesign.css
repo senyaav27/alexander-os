@@ -924,3 +924,82 @@ body.a2-redesign :is(.modal-head,.modal-actions,.aos-sync-head) {background:tran
 body.a2-redesign :is(.aos-sync-panel,.a2-appearance,.settings-help-card,.profile-editor-head) {
   background:var(--a2-glass)!important;border-color:#28584b!important;
 }
+
+/* Reference meters: rounded green progress, restrained glass tracks and day columns.
+   The existing values determine the fill lengths; zero remains zero. */
+body.a2-redesign {
+  --a2-track:#17332f;
+  --a2-meter:linear-gradient(90deg,#08d665 0%,#75ffc5 13%,#48ffaf 44%,#02ed86 100%);
+  --a2-meter-glow:0 0 9px #06f88d70,0 0 17px #00df6529;
+  --a2-column:linear-gradient(180deg,#547e74 0%,#335c50 36%,#123b2c 73%,#0a281e 100%);
+  --a2-column-active:linear-gradient(180deg,#a4ff88 0%,#76fb65 27%,#32e956 57%,#13b849 100%);
+}
+body.a2-redesign :is(progress.a2-progress,progress.ios-progress,.home-reserve-target progress) {
+  appearance:none;-webkit-appearance:none;display:block;min-width:0;width:100%;
+  height:8px!important;border:0!important;border-radius:999px!important;
+  overflow:visible!important;background:var(--a2-track)!important;
+  box-shadow:inset 0 1px 2px #0004!important;
+}
+body.a2-redesign :is(progress.a2-progress,progress.ios-progress,.home-reserve-target progress)::-webkit-progress-bar {
+  border-radius:999px;background:var(--a2-track);box-shadow:inset 0 1px 2px #0004;
+}
+body.a2-redesign :is(progress.a2-progress,progress.ios-progress,.home-reserve-target progress)::-webkit-progress-value {
+  border-radius:999px;background:var(--a2-meter);box-shadow:inset 0 1px 0 #bdffd970,var(--a2-meter-glow);
+}
+body.a2-redesign :is(progress.a2-progress,progress.ios-progress,.home-reserve-target progress)::-moz-progress-bar {
+  border-radius:999px;background:var(--a2-meter);box-shadow:inset 0 1px 0 #bdffd970,var(--a2-meter-glow);
+}
+body.a2-redesign :is(.a2-reserve,.a2-debt-summary) .a2-progress {height:8px!important}
+body.a2-redesign :is(.premium-progress,.progress,.aos-pf-track) {
+  border-radius:999px!important;background:var(--a2-track)!important;
+  box-shadow:inset 0 1px 2px #0004!important;overflow:visible!important;
+}
+body.a2-redesign :is(.premium-progress>i,.progress>span,.aos-pf-track>span,.bar-fill) {
+  border-radius:999px!important;background:var(--a2-meter)!important;
+  box-shadow:inset 0 1px 0 #bdffd970,var(--a2-meter-glow)!important;
+}
+body.a2-redesign .a2-ring {
+  --ring-size:76px;
+  display:grid;place-items:center;position:relative;isolation:isolate;
+  width:var(--ring-size);height:var(--ring-size);flex:none;
+  background:none!important;box-shadow:none!important;border:0!important;
+}
+body.a2-redesign .a2-ring::before {display:none!important;content:none!important}
+body.a2-redesign .a2-ring-svg {position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+body.a2-redesign .a2-ring-track {stroke:#263e3a}
+body.a2-redesign .a2-ring-fill {filter:drop-shadow(0 0 3px #38ff9270) drop-shadow(0 0 7px #00e86d36)}
+body.a2-redesign .a2-ring strong {position:relative;z-index:1;line-height:1;font-size:clamp(17px,4.9vw,23px);font-weight:740;letter-spacing:-.035em}
+body.a2-redesign .a2-debt-summary .a2-ring {--ring-size:90px}
+body.a2-redesign .a2-bars {gap:8px;padding-top:22px;align-items:end}
+body.a2-redesign .a2-bars > div {display:grid;grid-template-rows:54px auto;gap:6px;align-items:end;min-width:0}
+body.a2-redesign .a2-bars .a2-bar-plot {position:relative;align-self:stretch;height:54px;width:100%;min-width:0}
+body.a2-redesign .a2-bars .a2-bar-value {
+  position:absolute;left:0;right:0;bottom:calc(var(--size) + 5px);
+  text-align:center;white-space:nowrap;font-size:clamp(10px,2.8vw,13px);line-height:1.1;
+  color:#adc3ba;font-variant-numeric:tabular-nums;
+}
+body.a2-redesign .a2-bars .a2-bar-fill {
+  position:absolute;bottom:0;left:0;right:0;width:100%;height:var(--size);
+  display:block;border:0;border-radius:7px;background:var(--a2-column);
+  box-shadow:inset 0 1px 0 #a5cfc533;
+}
+body.a2-redesign .a2-bars .today .a2-bar-fill {
+  background:var(--a2-column-active);
+  box-shadow:inset 0 1px 0 #eaffc58c,0 0 12px #4bff6d5c,0 0 20px #16e74724;
+}
+body.a2-redesign .a2-bars .a2-bar-day {text-align:center;line-height:1.2}
+body.a2-redesign .a2-bars .today :is(.a2-bar-day,.a2-bar-value) {color:#c9ffb6;font-weight:650}
+body.a2-redesign .a2-bars .today .a2-bar-fill[style*="height:0"] {box-shadow:none}
+body.a2-redesign .a2-bars > div[style="--size:0%"] .a2-bar-fill {visibility:hidden}
+body.a2-redesign :is(.bar-track,.money-bar-track) > span {
+  border-radius:7px!important;background:var(--a2-column-active)!important;
+  box-shadow:inset 0 1px 0 #d2ffc14d,0 0 9px #19e96036!important;
+}
+body.a2-redesign .a2-capital .hero-sparkline svg path[fill="none"] {stroke-linecap:round;stroke-linejoin:round}
+body.a2-redesign .a2-flow .a2-chart-line {stroke-linecap:round;stroke-linejoin:round}
+body.a2-redesign .a2-flow circle[fill="#35fbbb"] {filter:drop-shadow(0 0 3px #15ffa6)}
+@media(max-width:375px){
+  body.a2-redesign .a2-bars {gap:6px}
+  body.a2-redesign .a2-ring {--ring-size:68px}
+  body.a2-redesign .a2-debt-summary .a2-ring {--ring-size:80px}
+}
