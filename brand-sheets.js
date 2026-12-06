@@ -347,6 +347,20 @@
   return imports;
 }
 
+  // Allow convergent deletions while preserving genuine external edit conflicts.
+  function safeRemoteTransition(incoming, desired, verified) {
+  if (!Array.isArray(verified)) return false;
+  const map = rows => new Map(rows.slice(1).map(row => [String(row[0]), JSON.stringify(row)]));
+  const remote = map(incoming), local = map(desired), prior = map(verified);
+  for (const [id, row] of remote) {
+    if (prior.get(id) !== row && local.get(id) !== row) return false;
+  }
+  for (const [id] of prior) {
+    if (!remote.has(id) && local.has(id)) return false;
+  }
+  return true;
+}
+
   async function sync(force = false, audit = false, approvedAccounts = null) {
     if (busy) { syncAgain = true; return; }
     if (!localPersisted) { status('Синхронизация приостановлена: устройство не подтвердило сохранение.', 'error'); return; }
@@ -435,7 +449,8 @@
             return Number.isFinite(derived)&&typeof row[4]==='number'&&
               (Math.abs(row[4]-derived)<0.005||(old&&same(core(row),core(old))&&Math.abs(row[4]-Number(old[4]))<0.005));
           });
-        if (!isOperations && !derivedAccountsOnly && !safeFirstSync && !same(incoming, verified) && !same(incoming, desired)) {
+        const convergedChanges = safeRemoteTransition(incoming, desired, verified);
+        if (!isOperations && !derivedAccountsOnly && !safeFirstSync && !convergedChanges && !same(incoming, verified) && !same(incoming, desired)) {
           if (tab.title !== 'AOS_Счета') throw new Error('«' + tab.title + '» изменился вне приложения. Сверь данные в таблице перед повтором.');
           if (approvedAccounts?.sheetId !== cfg.spreadsheetId || !same(approvedAccounts.rows, existing)) {
             accountConflict = { sheetId: cfg.spreadsheetId, rows: existing };
