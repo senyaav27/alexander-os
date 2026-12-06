@@ -1,8 +1,8 @@
-const CACHE = 'alexander-os-redesign-2-0-23-home-google';
+const CACHE = 'alexander-os-redesign-2-0-24-finance-periods';
 const ASSETS = [
   './',
   './index.html',
-  './redesign.css?v=2.0.12',
+  './redesign.css?v=2.0-finance-periods',
   './assets/redesign/europe.webp',
   './assets/redesign/gift.webp',
   './assets/redesign/macbook.webp',
@@ -19,7 +19,7 @@ const ASSETS = [
   './senyaav-ai-v157.css?v=15.8.0',
   './motion-v155.css?v=15.8.0',
   './senyaav-ai-v157.js?v=2.0-goals',
-  './app.js?v=2.0-weight-auto',
+  './app.js?v=2.0-finance-periods',
   './brand-theme.css?v=15.8.0-home2',
   './iphone-interface.css?v=2.0-goals',
   './brand-sheets.js?v=2.0-home-google',

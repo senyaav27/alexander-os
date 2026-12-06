@@ -1042,3 +1042,27 @@ body.a2-redesign .topbar .aos-home-google svg {display:block;width:25px;height:2
 body.a2-redesign .topbar .aos-home-google:disabled {opacity:.55;cursor:default}
 body.a2-redesign .topbar .aos-home-google:focus-visible {outline:2px solid #61ffbd;outline-offset:1px}
 body.a2-redesign .topbar .aos-home-google:active:not(:disabled) {opacity:.7}
+
+/* Finance periods: same Emerald surfaces, native date inputs, non-cumulative bars. */
+.a2-redesign .a2-fin-period-card{display:grid;gap:6px}
+.a2-redesign .a2-fin-period{display:flex;align-items:center;gap:8px;color:#35fbbb}
+.a2-redesign .a2-fin-period svg{width:18px;height:18px;flex:none}
+.a2-redesign .a2-fin-period select{flex:1;min-width:0;width:100%;background:#102720;color:#edf8f4;border:1px solid #264139;border-radius:10px;padding:8px;font-size:14px}
+.a2-redesign .a2-fin-range{padding-left:26px}
+.a2-redesign .a2-fin-custom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.a2-redesign .a2-fin-custom label{display:grid;gap:3px;color:var(--a2-muted);font-size:12px;min-width:0}
+.a2-redesign .a2-fin-custom input{width:100%;min-width:0;color:#edf8f4;color-scheme:dark;background:#102720;border:1px solid #264139;border-radius:10px;padding:7px;box-sizing:border-box;font-size:13px}
+.a2-fin-bars{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:8px 0;align-items:end}
+.a2-fin-bars::-webkit-scrollbar{display:none}
+.a2-redesign .a2-fin-bin{display:grid;grid-template-rows:16px 94px 16px;justify-items:center;align-items:end;flex:1 0 58px;min-width:58px;background:transparent;color:#d2e8de;border:0;padding:0;font:inherit;font-size:10px}
+.a2-redesign .a2-fin-bin small{font-size:9px;white-space:nowrap}
+.a2-fin-bar-pair{display:flex;align-items:flex-end;justify-content:center;gap:4px;height:94px;width:100%;border-bottom:1px solid #264139}
+.a2-fin-bar-pair i{width:25%;background:#adc9c2;border-radius:5px 5px 0 0}
+.a2-fin-bar-pair i+i{background:#35fbbb}
+.a2-fin-legend b{color:#35fbbb;margin-left:10px}
+.a2-redesign .a2-fin-cat{background:transparent;color:inherit;text-align:left;border:0;padding:2px 0;min-width:0;overflow-wrap:anywhere;font:inherit}
+.a2-redesign .a2-fin-compare-row{display:grid;grid-template-columns:1fr auto;gap:5px;margin:9px 0}
+.a2-fin-compare-row>span{grid-column:1/-1;background:#17352b;border-radius:8px;height:7px;overflow:hidden}
+.a2-fin-compare-row>span>i{display:block;height:100%;background:#35fbbb;border-radius:8px}
+.a2-redesign #a2OperationList .a2-date{display:flex;justify-content:space-between;gap:8px}
+.a2-redesign #a2OperationList .a2-date span{color:#e1f3eb}
