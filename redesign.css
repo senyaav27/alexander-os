@@ -562,3 +562,229 @@ body.a2-redesign[data-screen] .bottom-nav .nav-item.active svg {
   color:#00251a;
   box-shadow:0 5px 18px var(--a2-glow);
 }
+
+/* Reference polish: unified emerald surfaces, spacing and stationary tab bar.
+   Presentation only; no changes to data, sync, calculations or persisted settings. */
+body.a2-redesign {
+  --a2-panel: radial-gradient(ellipse at 18% 0%,rgba(44,105,86,.21),transparent 75%),linear-gradient(155deg,#0d201b 0%,#061410 47%,#03100b 100%);
+  --a2-border:#24443a;
+  --a2-track:#16362d;
+  --a2-meter:linear-gradient(90deg,#80ffd3 0%,#32ffc0 50%,#00df91 100%);
+  --a2-ui-gap:10px;
+  --a2-nav-height:68px;
+}
+html:has(body.a2-redesign) {scrollbar-width:none}
+html:has(body.a2-redesign)::-webkit-scrollbar,
+body.a2-redesign::-webkit-scrollbar,
+body.a2-redesign .content::-webkit-scrollbar {display:none;width:0;height:0}
+body.a2-redesign .content {scrollbar-width:none}
+body.a2-redesign[data-screen] .app-shell {
+  padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))!important;
+  transform:none!important;translate:none!important;filter:none!important;
+}
+body.a2-redesign[data-screen] .content {
+  padding-bottom:calc(var(--a2-nav-height) + 21px + env(safe-area-inset-bottom))!important;
+  min-width:0!important;
+}
+body.a2-redesign[data-screen] .topbar {
+  min-height:calc(63px + env(safe-area-inset-top))!important;
+  padding:calc(9px + env(safe-area-inset-top)) 2px 8px!important;
+  align-items:center!important;
+}
+body.a2-redesign[data-screen] .topbar .brand-mark {width:34px!important;height:34px!important;flex-basis:34px!important}
+body.a2-redesign[data-screen] .topbar .brand-line {font-size:clamp(17px,4.9vw,24px)!important;line-height:1.12!important}
+body.a2-redesign[data-screen="assistant"] .topbar .brand-line {font-size:clamp(14px,4.15vw,22px)!important}
+body.a2-redesign .a2-heading {min-height:74px;padding-bottom:10px}
+body.a2-redesign .a2-heading h1 {font-size:clamp(30px,8.4vw,39px);line-height:1.04;font-weight:760;letter-spacing:-.04em}
+body.a2-redesign .a2-heading p {font-size:clamp(12px,3.45vw,15px);line-height:1.32;color:#c1d1ca}
+body.a2-redesign:is([data-screen="finance"],[data-screen="growth"]) .topbar .top-add {
+  right:2px!important;width:45px!important;height:45px!important;border-radius:14px!important;
+  background:linear-gradient(155deg,#94ffd0,#33ffb5 47%,#00df8f)!important;
+  box-shadow:inset 0 1px 0 #d5ffe6a0,0 0 21px #0aff9855,0 5px 14px #0006!important;
+}
+body.a2-redesign .content > *,body.a2-redesign .a2-dashboard > * {margin-bottom:var(--a2-ui-gap)}
+body.a2-redesign .a2-card {
+  padding:14px 15px;border-radius:19px;
+  border:1px solid #244239!important;
+  box-shadow:inset 0 1px 0 #e1fff51a,inset 0 -10px 25px #00d99908,0 3px 9px #0004!important;
+}
+body.a2-redesign .a2-card:not(.a2-wish-fund) {background:var(--a2-panel)!important}
+body.a2-redesign .a2-card :is(h2,h3),body.a2-redesign .a2-section-head h2 {font-size:clamp(15px,4.35vw,20px);font-weight:730;line-height:1.2;letter-spacing:-.025em}
+body.a2-redesign .a2-card small,body.a2-redesign .a2-row small {font-size:clamp(11px,3.05vw,13px);line-height:1.3;color:#a9c3b9}
+body.a2-redesign .a2-section-head {margin:14px 0 8px;align-items:center;gap:8px}
+body.a2-redesign .a2-section-head > strong {font-size:clamp(16px,4.9vw,23px);font-variant-numeric:tabular-nums}
+body.a2-redesign .a2-two {gap:var(--a2-ui-gap)}
+body.a2-redesign .a2-two .a2-card {margin:0;min-width:0}
+body.a2-redesign .a2-value span {font-size:clamp(12px,3.5vw,15px);gap:7px}
+body.a2-redesign .a2-value strong {font-size:clamp(21px,5.7vw,29px);line-height:1.16;font-weight:760;margin-top:6px;overflow-wrap:anywhere}
+body.a2-redesign .a2-value svg {width:20px;height:20px;filter:drop-shadow(0 0 5px #19f9a66b)}
+body.a2-redesign .a2-capital {min-height:99px;isolation:isolate}
+body.a2-redesign .a2-capital-head {min-height:25px;align-items:center}
+body.a2-redesign .a2-capital-head > b {font-size:clamp(14px,4vw,19px)}
+body.a2-redesign .a2-capital .a2-total {font-size:clamp(30px,8.5vw,44px);line-height:1.1;margin:7px 0 10px}
+body.a2-redesign .a2-capital .hero-sparkline {
+  inset:auto 13px 8px 44%;height:43px;z-index:0;
+  color:#3effb0;filter:drop-shadow(0 0 5px #00fc9c8f);
+}
+body.a2-redesign .a2-capital .hero-sparkline circle {filter:drop-shadow(0 0 3px #6dffd2)}
+body.a2-redesign .a2-tile {
+  width:43px;height:43px;min-width:43px;border-radius:13px;
+  color:#68ffc4;border-color:#20523d;
+  background:radial-gradient(ellipse at 25% 10%,#176449,#083828 65%,#041b14);
+  box-shadow:inset 0 1px 0 #c3ffec1c,0 0 12px #00f9a013;
+}
+body.a2-redesign .a2-tile svg {filter:drop-shadow(0 0 4px #1cffab90)}
+body.a2-redesign .a2-row {
+  min-height:57px;gap:10px;padding:9px 11px;margin-bottom:7px;border-radius:17px;
+  align-items:center;text-align:left;
+}
+body.a2-redesign .a2-row-body {min-width:0;gap:3px}
+body.a2-redesign .a2-row-body > strong {font-size:clamp(13px,3.75vw,17px);line-height:1.2}
+body.a2-redesign .a2-row > b {flex:none;font-size:clamp(12px,3.65vw,18px);font-variant-numeric:tabular-nums}
+body.a2-redesign .a2-row > svg {flex:none;width:15px}
+body.a2-redesign .a2-thumb {width:66px;height:66px;border-radius:12px;object-fit:cover}
+body.a2-redesign .a2-share {gap:7px}
+body.a2-redesign .a2-badge {background:#073725;border-color:#1b503b;color:#85ffd0;padding:4px 9px}
+body.a2-redesign .a2-segments {
+  padding:5px;gap:3px;border-radius:20px;
+  background:linear-gradient(170deg,#0e2720,#06130f 80%)!important;
+  border:1px solid #234337!important;box-shadow:inset 0 1px 0 #e0fff012!important;
+}
+body.a2-redesign .a2-segments button {
+  min-width:0;min-height:36px;border-radius:15px;font-size:clamp(11px,3.25vw,14px);
+  padding:5px 2px;line-height:1.15;letter-spacing:-.025em;
+}
+body.a2-redesign .a2-segments button[aria-pressed="true"] {
+  background:linear-gradient(160deg,#8effd0 0%,#2dffb7 46%,#00df91 100%)!important;
+  color:#00251a!important;
+  box-shadow:inset 0 1px 0 #d9ffefb3,0 0 16px #13ffad59,0 3px 9px #0003!important;
+}
+body.a2-redesign .a2-subsegments button,body.a2-redesign .a2-capital-head .a2-segments button {min-height:27px;font-size:clamp(10px,2.8vw,12px)}
+body.a2-redesign .a2-capital-head .a2-segments {min-width:122px;max-width:50%;padding:3px}
+body.a2-redesign .a2-primary,body.a2-redesign :is(.btn.primary,#aosSyncLogin,.aos152-save) {
+  background:linear-gradient(160deg,#82ffd1,#2bffba 47%,#00db91)!important;
+  box-shadow:inset 0 1px 0 #d0ffe987,0 0 16px #14fca343!important;
+  color:#00261a!important;
+}
+body.a2-redesign .a2-action {
+  min-height:46px;font-size:15px;border-radius:17px;
+  background:radial-gradient(ellipse at 50% 104%,#14634799,transparent 78%),linear-gradient(165deg,#0b2e22,#03130d)!important;
+  border:1px solid #287658!important;
+  box-shadow:inset 0 1px 0 #a5ffe429,inset 0 -3px 11px #03fb9e1f,0 0 13px #00ee9c12!important;
+}
+body.a2-redesign .a2-available {
+  height:clamp(177px,48vw,213px);padding-top:15px;padding-bottom:8px;
+  position:relative;isolation:isolate;overflow:hidden;
+}
+body.a2-redesign .a2-orbit {width:min(68%,285px);opacity:1;top:0;
+  background:conic-gradient(from 224deg,#06402b 0%,#00e58a 19%,#39ffb4 35%,#a0ffda 41%,#203b32 42% 100%);
+}
+body.a2-redesign .a2-available::before {
+  content:"";position:absolute;z-index:-2;pointer-events:none;top:-4%;left:7%;width:84%;height:110%;
+  background:radial-gradient(ellipse at 29% 34%,#0cff9a35,transparent 42%),radial-gradient(ellipse at 51% 5%,#2dffb837,transparent 43%);
+}
+body.a2-redesign .a2-available p {font-size:14px;margin:7px 0 3px}
+body.a2-redesign .a2-available strong {font-size:clamp(34px,9.1vw,50px);margin-bottom:9px;font-weight:780}
+body.a2-redesign .a2-available .a2-add-operation {
+  display:inline-flex;width:auto;min-width:0;height:38px;min-height:38px;
+  padding:0 16px;gap:7px;border-radius:20px;font-size:14px;
+}
+body.a2-redesign .a2-add-operation svg {width:20px;height:20px;flex:none}
+body.a2-redesign .a2-bars {gap:8px;padding-top:7px}
+body.a2-redesign .a2-bars > div {grid-template-rows:16px 48px 15px;gap:4px;min-width:0}
+body.a2-redesign .a2-bars span {border-radius:8px 8px 4px 4px}
+body.a2-redesign .a2-bars .today span {box-shadow:inset 0 1px 0 #d9ffb7b0,0 0 13px #25f46b7a,0 -4px 19px #28fa6540}
+body.a2-redesign .a2-progress {height:8px;border-radius:20px;overflow:visible;background:var(--a2-track);box-shadow:inset 0 1px 3px #0005}
+body.a2-redesign .a2-progress::-webkit-progress-bar {background:var(--a2-track);border-radius:20px}
+body.a2-redesign .a2-progress::-webkit-progress-value {background:var(--a2-meter);border-radius:20px;box-shadow:0 0 9px #0dffab77}
+body.a2-redesign .a2-progress::-moz-progress-bar {background:var(--a2-meter);border-radius:20px;box-shadow:0 0 9px #0dffab77}
+body.a2-redesign .a2-reserve {gap:13px;min-height:90px}
+body.a2-redesign .a2-reserve p strong {font-size:clamp(17px,4.9vw,23px)}
+body.a2-redesign .a2-ring {--ring-size:72px;background:conic-gradient(#9dffd5 0%,#2effb5 var(--value),#233e36 var(--value));box-shadow:0 0 13px #00fca51f}
+body.a2-redesign .a2-ring::before {inset:8px;background:#05150f}
+body.a2-redesign .a2-ring strong {font-size:20px}
+body.a2-redesign .a2-debt-summary .a2-ring {--ring-size:84px}
+body.a2-redesign .a2-period,body.a2-redesign #a2Search {min-height:43px;padding:8px 13px;border-radius:15px;background:var(--a2-panel)!important}
+body.a2-redesign .a2-categories {gap:12px}
+body.a2-redesign .a2-donut {width:39%;box-shadow:0 0 16px #0ef7a013}
+body.a2-redesign .a2-donut strong {font-size:clamp(13px,3.7vw,20px)}
+body.a2-redesign .a2-categories li {padding:6px 0;font-size:clamp(10px,2.8vw,13px);gap:4px}
+body.a2-redesign .a2-categories li small {font-size:10px}
+body.a2-redesign .a2-flow {max-height:190px;margin:7px 0 0}
+body.a2-redesign .a2-flow .a2-chart-line[stroke="#35fbbb"] {filter:drop-shadow(0 0 4px #1cffb88c)}
+body.a2-redesign .a2-flow .a2-chart-line[stroke="#adc9c2"] {filter:none}
+body.a2-redesign .a2-debt-title {gap:10px;margin-bottom:10px}
+body.a2-redesign .a2-debt .a2-two {margin-top:13px;padding-top:10px}
+body.a2-redesign .a2-wish-fund {
+  background:linear-gradient(90deg,#06291e 0%,#06291e80 51%,transparent 90%),url("assets/redesign/gift.webp") right center / auto 100% no-repeat,var(--a2-panel)!important;
+  box-shadow:inset 0 1px 0 #baffdf30,inset 0 -10px 24px #0aff9c15,0 0 15px #0af59a16!important;
+}
+body.a2-redesign .a2-insight {gap:13px;align-items:flex-start}
+body.a2-redesign .a2-insight .a2-tile {width:52px;height:52px}
+body.a2-redesign .a2-insight-link strong {line-height:1.3}
+body.a2-redesign .a2-ai-excerpt {line-height:1.35}
+body.a2-redesign .a2-insight-link {padding-top:3px}
+body.a2-redesign .a2-stats {gap:7px}
+body.a2-redesign .a2-stats .a2-card {padding:10px 8px}
+body.a2-redesign .a2-stats .a2-value strong {font-size:clamp(16px,4.6vw,24px)}
+/* Navigation remains stationary. Highlight is light, not an extra filled pill. */
+body.a2-redesign[data-screen] .bottom-nav {
+  position:fixed!important;inset:auto auto max(7px,env(safe-area-inset-bottom)) 50%!important;
+  transform:translateX(-50%)!important;translate:none!important;margin:0!important;
+  width:min(calc(100% - 24px),456px)!important;max-width:456px!important;
+  height:var(--a2-nav-height)!important;min-height:var(--a2-nav-height)!important;max-height:none!important;
+  box-sizing:border-box;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  align-items:stretch!important;gap:0!important;padding:5px 5px!important;
+  border-radius:30px!important;border:1px solid #244039!important;
+  background:linear-gradient(180deg,#0b221a 0%,#061510 47%,#020c08 100%)!important;
+  box-shadow:0 -6px 22px #0009,inset 0 1px 0 #c7fff115!important;
+  overflow:visible!important;transition:none!important;animation:none!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item {
+  display:grid!important;position:relative!important;isolation:isolate;
+  grid-template-rows:29px 14px;align-content:center!important;justify-items:center!important;
+  width:100%!important;height:56px!important;min-height:56px!important;
+  margin:0!important;padding:3px 0!important;gap:4px!important;overflow:visible!important;
+  border:0!important;border-radius:20px!important;background:transparent!important;
+  box-shadow:none!important;transform:none!important;translate:none!important;transition:none!important;
+  color:#c2d2cc!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active {
+  color:#4dffbc!important;background:transparent!important;box-shadow:none!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active::before {
+  content:""!important;display:block!important;position:absolute!important;
+  z-index:-1;top:-7px!important;left:50%!important;width:88px!important;height:63px!important;
+  border:0!important;border-radius:50%!important;opacity:1!important;
+  background:radial-gradient(ellipse at 50% 40%,#20ffb45c 0%,#05e99c22 36%,transparent 69%)!important;
+  transform:translateX(-50%)!important;pointer-events:none;transition:none!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active::after {display:none!important}
+body.a2-redesign[data-screen] .bottom-nav .nav-item svg {
+  width:28px!important;height:28px!important;flex:none!important;padding:0!important;margin:0!important;
+  stroke-width:1.6!important;filter:none!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active svg {
+  filter:drop-shadow(0 0 5px #53ffc6b0) drop-shadow(0 0 11px #0cff9b88)!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active:is([data-screen="dashboard"],[data-screen="finance"]) svg {
+  fill:#30f6b366!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item small {font-size:11px!important;font-weight:600!important;line-height:14px!important;margin:0!important}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active small {font-weight:750!important;text-shadow:0 0 8px #22fca961}
+body.a2-redesign :is(.modal-card,#aosSyncDialog,.settings-profile-card,.ios-settings-group) {
+  background:linear-gradient(155deg,#0c211a,#061510 72%)!important;
+  border-color:#274b3d!important;
+}
+body.a2-redesign :is(#modalClose,#aosSyncClose) {border-color:#346151!important}
+@media(max-width:375px) {
+  body.a2-redesign[data-screen] .app-shell {padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))!important}
+  body.a2-redesign .a2-card {padding:11px 12px}
+  body.a2-redesign .a2-row {padding:8px 9px;gap:7px}
+  body.a2-redesign .a2-tile {width:38px;height:38px;min-width:38px}
+  body.a2-redesign .a2-thumb {width:55px;height:55px}
+  body.a2-redesign .a2-categories {gap:7px}
+  body.a2-redesign .a2-donut {width:34%}
+  body.a2-redesign .a2-segments button {font-size:11px}
+  body.a2-redesign .a2-subsegments button,body.a2-redesign .a2-capital-head .a2-segments button {font-size:10px}
+}
