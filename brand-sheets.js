@@ -10,7 +10,7 @@
   const CHECKPOINT_KEY = 'aos_sheets_review_checkpoint_v1';
   const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
   const API = 'https://sheets.googleapis.com/v4/spreadsheets/';
-  const DRIVE_METADATA_SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly';
+  const SESSION_KEY = 'aos_google_tab_session_v1';
   const FINANCE_TABS = [
     { title: 'AOS_Операции', headers: ['ID','Дата','Тип','Название','Сумма ₽','Категория','Счёт','Обязательность','Контекст','Создано'] },
     { title: 'AOS_Переводы', headers: ['ID','Дата','Откуда','Куда','Сумма ₽','Создано'] },
@@ -47,9 +47,9 @@
       includePlan: typeof saved.includePlan === 'boolean' ? saved.includePlan : DEFAULT_CONNECTION.includePlan
     };
   }
-  let cfg = connectionDefaults(read(SETTINGS_KEY));
-  // Repair stale connection settings without touching financial state.
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg)); } catch (_) {}
+  const savedConnection = read(SETTINGS_KEY);
+  let cfg = connectionDefaults(savedConnection);
+  // The canonical body source is recovered and persisted below after validation.
   const restoredCheckpoint = read(CHECKPOINT_KEY);
   let accessToken = '', expiresAt = 0, tokenClient = null, busy = false;
   let liveEnabled = false, lastSynced = '', lastVerifiedAt = restoredCheckpoint.sheetId === cfg.spreadsheetId ? restoredCheckpoint.verifiedAt || '' : '', debounceTimer = 0, dialog, statusNode;
@@ -57,6 +57,13 @@
   let needsLogin = false, lastRetainedRows = 0;
   const retainedSummary = count => count ? ' Импортировано операций: ' + count + '.' : '';
   let syncAgain = false, authorizing = false, lastFailedFingerprint = '';
+  function clearTabSession(){try{sessionStorage.removeItem(SESSION_KEY);}catch(_){} }
+  function rememberTabSession(){try{sessionStorage.setItem(SESSION_KEY,JSON.stringify({token:accessToken,expiresAt,clientId:cfg.clientId}));}catch(_){} }
+  function restoreTabSession(){
+    try{const saved=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null');
+      if(saved?.clientId===cfg.clientId&&typeof saved.token==='string'&&saved.token&&Number.isFinite(saved.expiresAt)&&saved.expiresAt>Date.now()&&saved.expiresAt<=Date.now()+3600000){accessToken=saved.token;expiresAt=saved.expiresAt;liveEnabled=true;return true;}
+    }catch(_){}clearTabSession();return false;
+  }
   // When app.js saves financial data, verify durable storage. On QuotaExceeded,
   // retry without old undo snapshots (history ONLY). Never delete live records.
   // The original app.js silently catches storage errors and keeps a temporary copy.
@@ -343,10 +350,10 @@
     const changed = targetChanged || includePlan !== Boolean(cfg.includePlan) || goalsSpreadsheetId !== (cfg.goalsSpreadsheetId || '');
     if (busy && changed) throw new Error('Дождись окончания текущей синхронизации.');
     if (targetChanged) {
-      accessToken = ''; expiresAt = 0; liveEnabled = false; lastSynced = ''; lastVerifiedAt = ''; lastFailedFingerprint = '';
+      clearTabSession(); accessToken = ''; expiresAt = 0; liveEnabled = false; lastSynced = ''; lastVerifiedAt = ''; lastFailedFingerprint = '';
     }
     if (targetChanged || !includePlan) goalConflict = null;
-    cfg = { clientId, spreadsheetId, includePlan, goalsSpreadsheetId };
+    cfg = { clientId, spreadsheetId, includePlan, goalsSpreadsheetId, bodySheetId };
     if (changed || JSON.stringify(read(SETTINGS_KEY)) !== JSON.stringify(cfg)) {
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg)); }
       catch { dataStorageWarning = 'Настройки Google не сохранились на устройстве.'; }
@@ -394,7 +401,7 @@
       const timer = setTimeout(() => finish(new Error('Google не ответил. Нажми «Подключить Google» повторно.')), 120000);
       try {
         tokenClient = google.accounts.oauth2.initTokenClient({
-          client_id:cfg.clientId,scope:bodySheetId ? SCOPE : SCOPE+' '+DRIVE_METADATA_SCOPE,
+          client_id:cfg.clientId,scope:SCOPE,
           error_callback: error => finish(new Error(error.type === 'popup_closed' ? 'Окно входа закрыто. Можно подключиться повторно.' : error.type === 'popup_failed_to_open' ? 'Google не открыл окно входа. Разреши всплывающие окна и повтори.' : 'Не удалось открыть окно входа Google.')),
           callback:response => {
             if (settled) return;
@@ -402,7 +409,8 @@
               finish(new Error(response.error_description || response.error || 'Вход отменён.'));return;
             }
             accessToken=response.access_token;
-            expiresAt=Date.now()+(Math.max(60,Number(response.expires_in)||3600)-30)*1000;
+            expiresAt=Date.now()+(Math.max(60,Math.min(3600,Number(response.expires_in)||3600))-30)*1000;
+            rememberTabSession();
             finish();
           }
         });
@@ -422,26 +430,35 @@
       headers:{Authorization:'Bearer '+accessToken,...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}
     });
     if (!response.ok) {
+      if(response.status===401){clearTabSession();liveEnabled=false;needsLogin=true;}
       let details='';try { details=(await response.json())?.error?.message||''; } catch (_) {}
       throw new Error('Google Sheets HTTP '+response.status+(details?': '+details:''));
     }
     return response.status===204?{}:response.json();
   }
-  // Private fitness workbook setting (never embed its ID in the public repository).
+  // Lock the private source to its SHA-256 fingerprint, not its public link.
   const BODY_SHEET_KEY = 'aos_body_sheet_id_v1';
+  const BODY_SHEET_HASH = '9f1aa5df662309c8833fa6c0cbfe69812a16bf8f13cea46ee0ba5ed213610a00';
   const BODY_HEADERS = ['Дата','Вес, кг','Изменение к прошлому, кг','Изменение от старта, кг','Комментарий'];
   let bodySheetId = '';
-  try {
-    bodySheetId = localStorage.getItem(BODY_SHEET_KEY) || '';
-    // A one-time private setup link uses a fragment, never a server query or repository constant.
-    const setupId = /^#body-sheet=([\w-]{15,200})$/.exec(location.hash)?.[1];
-    if(setupId&&setupId!==cfg.spreadsheetId&&setupId!==cfg.goalsSpreadsheetId){
-      localStorage.setItem(BODY_SHEET_KEY,setupId);
-      bodySheetId=setupId;
-      history.replaceState(history.state,'',location.pathname+location.search);
+  async function validBodySource(value){
+    if(typeof value!=='string'||!/^[\w-]{15,200}$/.test(value))return false;
+    try{const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')===BODY_SHEET_HASH;}catch(_){return false;}
+  }
+  async function restoreBodySource(){
+    let old='',fragment='';
+    try{old=localStorage.getItem(BODY_SHEET_KEY)||'';fragment=/^#body-sheet=([\w-]{15,200})$/.exec(location.hash)?.[1]||'';}catch(_){}
+    for(const candidate of [old,savedConnection.bodySheetId,fragment]){
+      if(await validBodySource(candidate)){bodySheetId=candidate;break;}
     }
-  } catch (_) {}
-  let bodyBusy = false, bodyTimer = 0, bodyMessage = '', bodyDiscoveryAfter=0, bodyRequest=null;
+    cfg={...cfg,bodySheetId};
+    try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(cfg));if(bodySheetId)localStorage.setItem(BODY_SHEET_KEY,bodySheetId);}catch(_){}
+    if(fragment){try{history.replaceState(history.state,'',location.pathname+location.search);}catch(_){}}
+    if($('aosGoogleBody'))$('aosGoogleBody').value=bodySheetId?'https://docs.google.com/spreadsheets/d/'+bodySheetId+'/edit':'';
+    if($('aosBodySetupHint'))$('aosBodySetupHint').hidden=!!bodySheetId;
+    return bodySheetId;
+  }
+  let bodyBusy = false, bodyTimer = 0, bodyMessage = '', bodyRequest=null;
   function bodyStatus(message) {
     bodyMessage=message;
     if ($('aosBodyStatus')) $('aosBodyStatus').textContent=message;
@@ -469,23 +486,6 @@
     }
     return logs;
   }
-  async function discoverBodySheet(token){
-    const params=new URLSearchParams({q:"trashed = false and 'me' in owners and mimeType = 'application/vnd.google-apps.spreadsheet' and name = 'Питание и тренировки'",fields:"nextPageToken,files(id,name)",pageSize:"100",spaces:"drive"});
-    const response=await fetch('https://www.googleapis.com/drive/v3/files?'+params,{headers:{Authorization:'Bearer '+token}});
-    if(!response.ok)throw Error('автопоиск недоступен (Google Drive '+response.status+'). Укажи источник в настройках.');
-    const data=await response.json();
-    if(data.nextPageToken||data.files?.length!==1)throw Error('журнал не найден однозначно. Укажи источник в настройках.');
-    const id=data.files[0].id;
-    if(!/^[\w-]{15,200}$/.test(id)||id===cfg.spreadsheetId||id===cfg.goalsSpreadsheetId)throw Error('неверный источник веса');
-    const result=await googleApi('/values/'+encodeURIComponent("'Вес'!A1:E1")+'?valueRenderOption=FORMATTED_VALUE',{},id);
-    if(JSON.stringify(result.values?.[0]?.slice(0,5))!==JSON.stringify(BODY_HEADERS))throw Error('не совпадают заголовки журнала веса');
-    if(token!==accessToken||!liveEnabled)return '';
-    if(bodySheetId)return bodySheetId;
-    try{localStorage.setItem(BODY_SHEET_KEY,id);}catch(_){}
-    bodySheetId=id;
-    if($('aosGoogleBody'))$('aosGoogleBody').value=id;
-    return id;
-  }
   function refreshBody(force=false){
     if(bodyRequest)return bodyRequest;
     bodyRequest=performBodyRefresh(force).finally(()=>{bodyRequest=null;});
@@ -494,13 +494,7 @@
   async function performBodyRefresh(force=false) {
     if(bodyBusy||!liveEnabled||!navigator.onLine||document.hidden||Date.now()>=expiresAt||typeof window.AlexanderSheetsBodyLogs!=='function')return;
     const token=accessToken;
-    if(!bodySheetId){
-      if(!force&&Date.now()<bodyDiscoveryAfter)return;
-      bodyDiscoveryAfter=Date.now()+60000;
-      bodyStatus('Вес: ищем журнал в Google Drive…');
-      try{await discoverBodySheet(token);}catch(error){if(token===accessToken)bodyStatus('Вес: '+error.message);return;}
-      if(!bodySheetId||token!==accessToken||!liveEnabled)return;
-    }
+    if(!bodySheetId){bodyStatus('Вес: источник не сохранён на устройстве. Открой персональную ссылку подключения.');return;}
     const sheetId=bodySheetId;
     const stillCurrent=()=>bodySheetId===sheetId&&accessToken===token&&liveEnabled;
     const range=encodeURIComponent("'Вес'!A:E");
@@ -546,15 +540,6 @@
     if(!liveEnabled)return;
     clearTimeout(bodyTimer);bodyTimer=setTimeout(refreshBody,1000);
   }
-  function saveBodySource(){
-    const raw=$('aosGoogleBody').value.trim();
-    const id=/\/spreadsheets\/d\/([\w-]+)/.exec(raw)?.[1]||raw;
-    if(id&&!/^[\w-]{15,200}$/.test(id)){bodyStatus('Вес: неверная ссылка');return;}
-    if(id===cfg.spreadsheetId||id===cfg.goalsSpreadsheetId){bodyStatus('Вес: укажи отдельную таблицу питания и тренировок');return;}
-    try {localStorage.setItem(BODY_SHEET_KEY,id);}catch(_){bodyStatus('Вес: настройки не сохранены');return;}
-    bodySheetId=id;bodyStatus(id?'Вес: источник сохранён':'Вес: не подключён');queueBody();
-  }
-
   const quote = tab => "'"+tab.replace(/'/g,"''")+"'";
   async function ensureTabs(tabs) {
     const result=await googleApi('?fields=sheets.properties.title');
@@ -639,6 +624,7 @@
     if (busy) { syncAgain = true; return; }
     if (!localPersisted) { status('Синхронизация приостановлена: устройство не подтвердило сохранение.', 'error'); return; }
     if (!liveEnabled || !cfg.spreadsheetId || !accessToken || Date.now() >= expiresAt) {
+      clearTabSession();
       liveEnabled = false;
       needsLogin = true;
       status('Нажми «Подключить Google». Настройки уже сохранены.', 'error');
@@ -810,6 +796,7 @@
       lastSynced = '';
       lastFailedFingerprint = fingerprint;
       if (/401|403|истёк/.test(error.message)) {
+        clearTabSession();
         liveEnabled = false;
         needsLogin = true;
       }
@@ -825,6 +812,7 @@
     if(!liveEnabled||document.hidden||!localPersisted||!navigator.onLine)return;
     if(busy){syncAgain=true;return;}
     if(Date.now() >= expiresAt) {
+      clearTabSession();
       liveEnabled=false;
       needsLogin=true;
       status('Google просит обновить доступ. Один раз нажми «Подключить Google». Новые записи останутся в Alexander OS.', 'error');
@@ -883,9 +871,10 @@
   function openDialog() {
     $('aosGoogleClient').value = cfg.clientId || '';
     $('aosGoogleSheet').value = FINANCE_SHEET_URL;
-    $('aosGoogleGoals').value = cfg.goalsSpreadsheetId || '';
-    $('aosGoogleBody').value=bodySheetId;
-    bodyStatus(bodyMessage||(bodySheetId?'Вес: источник сохранён':'Вес: не подключён'));
+    $('aosGoogleGoals').value = 'https://docs.google.com/spreadsheets/d/'+cfg.goalsSpreadsheetId+'/edit';
+    $('aosGoogleBody').value=bodySheetId?'https://docs.google.com/spreadsheets/d/'+bodySheetId+'/edit':'';
+    $('aosBodySetupHint').hidden=!!bodySheetId;
+    bodyStatus(bodyMessage||(bodySheetId?'Вес: источник сохранён':'Вес: требуется персональная ссылка подключения'));
     $('aosIncludePlan').checked = !!cfg.includePlan;
     $('aosSyncSettings').open = !cfg.clientId || !cfg.spreadsheetId || !bodySheetId;
     $('aosSyncTools').open = false;
@@ -927,15 +916,15 @@
           <summary>Настройки подключения</summary>
           <div class="aos-sync-fields">
             <label class="aos-sync-label">OAuth Client ID
-              <input id="aosGoogleClient" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="…apps.googleusercontent.com">
+              <input id="aosGoogleClient" type="text" readonly inputmode="none" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="…apps.googleusercontent.com">
             </label>
             <label class="aos-sync-label">Ссылка или ID таблицы
-              <input id="aosGoogleSheet" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…">
+              <input id="aosGoogleSheet" type="text" readonly inputmode="none" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…">
             </label>
             <label class="aos-sync-label">Таблица «Цели 2027»
-              <input id="aosGoogleGoals" type="text" readonly inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ссылка или ID отдельной таблицы">
+              <input id="aosGoogleGoals" type="text" readonly inputmode="none" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ссылка или ID отдельной таблицы">
             </label>
-            <label class="aos-sync-label">Таблица «Питание и тренировки»<input id="aosGoogleBody" type="text" inputmode="url" autocomplete="off" placeholder="Ссылка на журнал веса"></label><button type="button" id="aosSaveBody">Сохранить источник веса</button>
+            <label class="aos-sync-label">Таблица «Питание и тренировки»<input id="aosGoogleBody" type="text" readonly inputmode="none" autocomplete="off" placeholder="Не подключена"></label><p id="aosBodySetupHint" hidden class="aos-sync-status-line">Для нового устройства открой персональную ссылку подключения.</p><p class="aos-sync-status-line">Источники закреплены и не редактируются.</p>
             <label class="aos-sync-check"><input id="aosIncludePlan" type="checkbox">Синхронизировать задачи, проекты, цели, желания и мечты</label>
           </div>
         </details>
@@ -961,10 +950,7 @@
       </div>`;
     document.body.append(dialog);
     statusNode=$('aosSyncStatus');
-    for (const id of ['aosGoogleClient', 'aosGoogleSheet']) $(id).addEventListener('input', updateDialogActions);
     $('aosSheetTrigger').addEventListener('click',openDialog);
-    $('aosSaveBody').addEventListener('click',saveBodySource);
-    $('aosGoogleBody').addEventListener('change',saveBodySource);
     $('aosSyncClose').addEventListener('click',()=>dialog.close());
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
     $('aosIncludePlan').addEventListener('change', () => {
@@ -997,7 +983,7 @@
       sync(true,false,null,goalConflict);
     });
     $('aosSyncCSV').addEventListener('click',csv);
-    $('aosSyncDisconnect').addEventListener('click',()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken,()=>{});accessToken='';expiresAt=0;lastSynced='';lastVerifiedAt='';liveEnabled=false;status('Google отключён. Локальные данные не удалены.','success');});
+    $('aosSyncDisconnect').addEventListener('click',()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken,()=>{});clearTabSession();accessToken='';expiresAt=0;lastSynced='';lastVerifiedAt='';liveEnabled=false;status('Google отключён. Локальные данные не удалены.','success');});
     observedPayload = JSON.stringify(sheetPayload());
     window.addEventListener('aos-finance-changed',onLocalFinanceChanged);
     window.addEventListener('aos-finance-changed',queueBody);
@@ -1027,9 +1013,16 @@
     setInterval(queueSync,7000);
     setInterval(refreshBody,15000);
     document.getElementById('modal')?.addEventListener('close',()=>queueBody());
-    bodyStatus(bodySheetId?'Вес: ожидает подключения Google':'Вес: журнал будет найден после входа Google');
-    status('Настройки Google заполнены автоматически.');
-    if (navigator.onLine) ensureGIS().catch(() => {});
+    bodyStatus('Вес: проверяем сохранённый источник…');
+    status('Настройки Google закреплены.');
+    window.addEventListener('hashchange',()=>{if(!bodySheetId)restoreBodySource().then(()=>{if(bodySheetId){bodyStatus('Вес: источник сохранён');if(liveEnabled)refreshBody(true);}});});
+    restoreBodySource().then(()=>{
+      bodyStatus(bodySheetId?'Вес: источник сохранён':'Вес: требуется персональная ссылка подключения');
+      if(restoreTabSession()){
+        status('Восстановлена сессия Google. Проверяем данные…');
+        if(navigator.onLine){refreshReadModels();refreshBody(true);sync(true,true);}
+      }else if(navigator.onLine)ensureGIS().catch(()=>{});
+    });
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup,{once:true});else setup();
 })();

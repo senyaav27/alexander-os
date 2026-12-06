@@ -1,4 +1,4 @@
-const CACHE = 'alexander-os-redesign-2-0-21-weight-auto';
+const CACHE = 'alexander-os-redesign-2-0-22-locked';
 const ASSETS = [
   './',
   './index.html',
@@ -22,7 +22,7 @@ const ASSETS = [
   './app.js?v=2.0-weight-auto',
   './brand-theme.css?v=15.8.0-home2',
   './iphone-interface.css?v=2.0-goals',
-  './brand-sheets.js?v=2.0-weight-auto',
+  './brand-sheets.js?v=2.0-locked-settings',
   './assets/home/imgA.svg',
   './assets/home/imgIconEye.svg',
   './assets/home/imgIconPlus.svg',
