@@ -155,7 +155,20 @@
   const READ_MODELS_KEY = 'aos_sheets_read_models_v1';
   let readModels = read(READ_MODELS_KEY);
   let readModelsRequest = null;
-  window.AlexanderSheetsReadModels = () => readModels.sheetId === cfg.spreadsheetId ? readModels : {};
+  function isPersonalSheetResult(row) {
+    const direction = safe(row.direction).trim();
+    const source = safe(row.source);
+    const topic = /(?:финанс|цел[ьи]|капитал|накоплен|бюджет|расход|доход|задолжен|кредит|резерв|подушк)/iu;
+    const allowedSource = /(?:^|[^\p{L}\p{N}_])(?:AOS_(?:Счета|Операции|Переводы|Обязательства|Лимиты|Сводка|Цели|Желания_и_мечты)|Цели\s+2027)(?![\p{L}\p{N}_])/iu;
+    const workMetrics = /(?:\b(?:CPI|CPA|CPC|CPM|CTR|ROAS|AppMetrica)\b|конверси|реклам|маркетинг|кампани|ТВО[ЕЁ])/iu;
+    return topic.test(direction) && allowedSource.test(source) &&
+      !workMetrics.test([direction,source,row.fact,row.conclusion,row.signal,row.recommendation].join(' '));
+  }
+
+  window.AlexanderSheetsReadModels = () => {
+    if (readModels.sheetId !== cfg.spreadsheetId) return {};
+    return {...readModels,ai:Array.isArray(readModels.ai) ? readModels.ai.filter(isPersonalSheetResult) : undefined};
+  };
 
   function checkedReadRows(result, headers) {
     const [header,...rows] = result.valueRanges?.[0]?.values || [];
@@ -171,7 +184,7 @@
       const date = Date.parse(when);
       if (!key || counts.get(key) !== 1 || !safe(fact).trim() || !safe(specialist).trim() || !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(when) || !Number.isFinite(date) || date > Date.now() + 300000) return [];
       return [{id:key, checkedAt:new Date(date).toISOString(),specialist,direction,source,period,fact,conclusion,signal,recommendation,priority,status,nextCheck,evidence}];
-    }).sort((a,b) => b.checkedAt.localeCompare(a.checkedAt)).slice(0,10);
+    }).filter(isPersonalSheetResult).sort((a,b) => b.checkedAt.localeCompare(a.checkedAt)).slice(0,10);
   }
 
   function refreshReadModels() {

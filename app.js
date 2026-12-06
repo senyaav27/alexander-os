@@ -3302,7 +3302,7 @@
           <label class="field">Примечание<textarea name="notes">${escapeHtml(data.notes || '')}</textarea></label>
           ${type === 'expense' ? `<label class="field">Обязательность<select name="necessity">${[['unknown','Не указано'],['required','Обязательная'],['optional','Необязательная']].map(([key,label]) => `<option value="${key}" ${data.necessity === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
           <label class="field">Контекст<select name="scope"><option value="personal">Личная</option><option value="work" ${data.scope === 'work' ? 'selected' : ''}>Рабочая</option></select></label>` : ''}`}
-      </div>${type === 'expense' ? `<details class="ios-operation-custom"><summary>Управление категориями</summary><div id="operationCategoryTools"></div></details>` : ''}<p id="homeOperationError" role="alert"></p>`, saveHomeOperation, { submitText: 'Добавить операцию', dialogClass: 'ios-operation-modal ios-home-operation' });
+      </div>${type === 'expense' ? `<details class="ios-operation-custom"><summary>Управление категориями</summary><div id="operationCategoryTools"></div></details>` : ''}<p id="homeOperationError" role="alert"></p>`, saveHomeOperation, { submitText: 'Добавить операцию', dialogClass: 'ios-operation-modal ios-home-operation ' + (transfer ? 'a2-transfer-sheet' : 'a2-ledger-sheet') });
 
     $('#operationFieldsToggle').addEventListener('click', event => {
       const fields = $('#operationFields');
@@ -3430,7 +3430,7 @@
   }
 
   function openModal(title, body, action, options = {}) {
-    modal.classList.remove('quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-operation-keyboard', 'ios-finance-tool-dialog');
+    modal.classList.remove('quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-operation-keyboard', 'ios-finance-tool-dialog', 'a2-ledger-sheet', 'a2-transfer-sheet');
     if (options.dialogClass) modal.classList.add(...options.dialogClass.split(' '));
     modalTitle.textContent = title;
     modalBody.innerHTML = body;
@@ -3449,7 +3449,7 @@
     }
     modalAction = null;
     modalForm.reset();
-    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-operation-keyboard', 'ios-finance-tool-dialog');
+    modal.classList.remove('workout-dialog', 'video-workout-dialog', 'settings-dialog', 'quick-add-dialog', 'ios-operation-modal', 'ios-home-operation', 'ios-operation-keyboard', 'ios-finance-tool-dialog', 'a2-ledger-sheet', 'a2-transfer-sheet');
     if (modal.open) modal.close();
     unlockBodyForModal();
   }
@@ -4950,7 +4950,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-polish');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-iphone17');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
@@ -5028,7 +5028,7 @@ ${JSON.stringify(state, null, 2)}
     const reserve = rPercent(a.cushion, reserveTarget);
     const next = state.goals.filter(goal => !rIsCushionGoal(goal) && !rGoalDone(goal) && goal.deadline && goal.deadline >= todayISO()).sort((x,y) => x.deadline.localeCompare(y.deadline))[0];
     app.innerHTML = `<div class="a2-dashboard">
-      <section class="a2-available"><div class="a2-orbit" aria-hidden="true"></div>${rIcon('wallet')}<p>Доступные деньги</p><strong>${money(a.freeBalance)}</strong>${rButton('a2AddOperation','Добавить операцию','plus','a2-primary')}</section>
+      <section class="a2-available"><div class="a2-orbit" aria-hidden="true"></div>${rIcon('wallet')}<p>Доступные деньги</p><strong>${money(a.freeBalance)}</strong><button id="a2AddOperation" class="a2-primary a2-add-operation" type="button" aria-label="Добавить операцию">${uiIcon('plus')}</button></section>
       ${rCapitalCard(a,true)}
       <div class="a2-two">${rCard(rValue('Доход за месяц',money(a.monthIncome),'layers'))}${rCard(rValue('Расходы сегодня',money(a.todayExpense),'wallet'))}</div>
       ${rCard(rHeading('Расходы за неделю',`<strong>${money(a.weekExpense)}</strong>`) + `<div class="a2-bars">${week.map(d => `<div class="${d.today ? 'today' : ''}"><small>${d.value === null ? '' : shortMoney(d.value)}</small><span style="--size:${(d.value || 0)/max*100}%"></span><small>${d.label}</small></div>`).join('')}</div>`)}
