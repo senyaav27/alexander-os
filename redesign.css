@@ -1030,3 +1030,15 @@ body.a2-redesign .a2-compact-detail {
   color:inherit;text-align:left;font:inherit;line-height:1.35;box-shadow:none;
 }
 body.a2-redesign .a2-compact-detail svg {width:15px;height:15px;flex:none;color:#86b9aa}
+
+/* Home Google login: icon only, with an accessible touch target. */
+body.a2-redesign .topbar .aos-home-google {display:none!important}
+body.a2-redesign[data-screen="dashboard"] .topbar .aos-home-google {
+  display:grid!important;place-items:center;flex:0 0 42px;width:42px;height:44px;
+  min-width:0;padding:0;border:0;border-radius:12px;background:transparent;
+  box-shadow:none;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+body.a2-redesign .topbar .aos-home-google svg {display:block;width:25px;height:25px;flex:none}
+body.a2-redesign .topbar .aos-home-google:disabled {opacity:.55;cursor:default}
+body.a2-redesign .topbar .aos-home-google:focus-visible {outline:2px solid #61ffbd;outline-offset:1px}
+body.a2-redesign .topbar .aos-home-google:active:not(:disabled) {opacity:.7}

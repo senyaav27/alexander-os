@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="iphone-interface.css?v=2.0-goals" />
 <link rel="stylesheet" href="sync-push.css?v=2.0-goals" />
 <link rel="stylesheet" href="expense-design.css?v=2.0-goals" />
-<link rel="stylesheet" href="redesign.css?v=2.0.11" />
+<link rel="stylesheet" href="redesign.css?v=2.0.12" />
 <title>Alexander OS</title>
 </head>
 <body class="a2-redesign">
@@ -49,6 +49,9 @@
     </button>
     <button class="aos-sheet-trigger" id="aosSheetTrigger" type="button" aria-label="Синхронизация с Google Таблицами" title="Google Таблицы">
       <span class="a2-google" aria-hidden="true">G</span><i aria-hidden="true"></i><span>Синхронизация</span>
+    </button>
+    <button id="aosHomeGoogleLogin" class="aos-home-google" type="button" aria-label="Войти в Google" title="Войти в Google" disabled>
+      <svg viewBox="0 0 48 48" width="25" height="25" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.24 5.48-4.76 7.18l7.73 6C44.42 38.04 46.98 31.9 46.98 24.55z"/><path fill="#FBBC05" d="M10.53 28.59a14.41 14.41 0 0 1 0-9.18l-7.98-6.19a24 24 0 0 0 0 21.56l7.98-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6C30.03 37.65 27.25 38.5 24 38.5c-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.5 42.62 14.62 48 24 48z"/></svg>
     </button>
     <button id="a2Notifications" class="a2-notifications" type="button" aria-label="Уведомления"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 8-3 8-3 10h18c0-2-3-2-3-10m-8 12a2 2 0 0 0 4 0M12 2V1"/></svg></button>
     <span id="screenTitle" class="a2-sr-only">Главная</span>
@@ -69,7 +72,7 @@
   <p class="eyebrow">Alexander OS 2.1</p><h2>Разблокировка Face ID</h2><p id="lockHint">Подтверди вход, чтобы открыть личные данные.</p><div class="face-status" id="faceStatus"><span></span> Ожидание подтверждения</div><button class="btn primary full face-retry" type="button" id="unlockFaceId">Повторить Face ID</button><div class="lock-divider"><span>резервный вход</span></div><form id="unlockPinForm" class="lock-pin-form"><input id="unlockPin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PIN-код" aria-label="PIN-код"><button class="btn secondary" type="submit">Открыть</button></form><p class="lock-error" id="lockError"></p></div>
 </section>
 <dialog id="modal" class="modal"><form class="modal-card" id="modalForm" novalidate><div class="modal-head"><h2 id="modalTitle">Добавить</h2><button class="icon-btn" id="modalClose" type="button">✕</button></div><div id="modalBody"></div><div class="modal-actions" id="modalActions"><button class="btn secondary" id="modalCancel" type="button">Отмена</button><button class="btn primary" id="modalSubmit" type="submit">Сохранить</button></div></form></dialog>
-<script src="brand-sheets.js?v=2.0-locked-settings" defer></script>
+<script src="brand-sheets.js?v=2.0-home-google" defer></script>
 <script src="senyaav-ai-v157.js?v=2.0-goals"></script>
 <script src="app.js?v=2.0-weight-auto"></script>
 <script src="runtime-v155.js?v=2.0-goals"></script>
