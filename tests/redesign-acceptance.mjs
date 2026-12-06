@@ -63,7 +63,7 @@ await page.addInitScript(({sheet,date,past,aiHeaders})=>{
     return Response.json({valueRanges:ranges.map(range=>{
       const name=rangeName(range);
       if (window.qaFormula && url.searchParams.get('valueRenderOption')==='FORMULA') return {range,values:[['=SUM(1,2)']]};
-      return {range,values:name==='AOS_AI_Результаты'? [aiHeaders,['qa-ai',new Date().toISOString(),'QA','Прогноз капитала','Тест','3 мес.','Подтверждённый тестовый факт','Проверочный инсайт','','Тестовая рекомендация','Высокий','Открыто']] : tabs[name] || []};
+      return {range,values:name==='AOS_AI_Результаты'? [aiHeaders,['qa-ai',new Date().toISOString(),'QA','Прогноз капитала','Google Sheets: AOS_Сводка','3 мес.','Подтверждённый тестовый факт','Проверочный инсайт','','Тестовая рекомендация','Высокий','Открыто'],['qa-work',new Date().toISOString(),'QA','Финансы','Google Sheets: AOS_Сводка','3 мес.','CPI и конверсии выросли','Рекламная кампания','','Проверить CPI','Высокий','Открыто']] : tabs[name] || []};
     })});
   };
 },{sheet,date,past,aiHeaders});
@@ -88,6 +88,12 @@ try {
   await page.locator('[data-a2-capital="gross"]').click();
   assert.match(await text('.a2-capital .a2-total'),/203\s*690/);
   await page.locator('[data-a2-capital="net"]').click();
+  assert.equal(await page.locator('#a2AddOperation').innerText(),'');
+  await page.locator('#a2AddOperation').click();
+  const expenseHeight = (await page.locator('#modal').boundingBox()).height;
+  await page.locator('[data-ios-operation="income"]').click();
+  assert.ok(Math.abs((await page.locator('#modal').boundingBox()).height-expenseHeight) <= 1);
+  await page.locator('#modalClose').click();
   await save('01-home');
   await page.locator('#profileSettingsTrigger').click();
   await wait('#profileSettings');
@@ -154,6 +160,7 @@ try {
   await wait('#aosSheetTrigger[data-sync-state="success"]');
   await page.locator('#aosSyncClose').click();
   await wait('[data-a2-ai]');
+  assert.equal(await page.locator('[data-a2-ai="qa-work"]').count(),0);
   await save('10-ai');
   await nav('growth');
   await goals('goals');

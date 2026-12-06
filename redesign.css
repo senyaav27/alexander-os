@@ -390,3 +390,56 @@ body.a2-redesign[data-screen] .bottom-nav {
   .a2-redesign .a2-donut strong {font-size:11px}
   .a2-redesign .a2-categories li {font-size:9px}
 }
+
+/* Dashboard-specific framing keeps the mountain continuous behind the balance. */
+body.a2-redesign[data-screen="dashboard"] .app-shell::before {
+  height:calc(268px + env(safe-area-inset-top));
+  background:
+    linear-gradient(180deg,#01060430 0%,transparent 29%,#01060421 51%,#010604 94%),
+    linear-gradient(90deg,#010604e8 0%,#01060463 41%,transparent 76%),
+    url("assets/redesign/mountain-home.webp") right top / 100% auto no-repeat,#010604;
+  mask-image:none;
+}
+body.a2-redesign[data-screen="dashboard"] .topbar {-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
+.a2-redesign .a2-available .a2-add-operation {
+  display:grid;place-items:center;
+  width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;
+  transition:transform 130ms ease,filter 130ms ease;
+}
+.a2-redesign .a2-add-operation svg {width:24px;height:24px}
+.a2-redesign .a2-add-operation:active {transform:scale(.95)}
+body.a2-redesign[data-screen] .bottom-nav {
+  width:min(calc(100% - 24px),456px)!important;
+  bottom:max(6px,env(safe-area-inset-bottom))!important;
+  left:50%!important;
+  right:auto!important;
+  transform:translateX(-50%)!important;
+  box-sizing:border-box;
+  padding:3px 5px!important;
+  border:1px solid #224239!important;
+  border-radius:24px!important;
+  background:linear-gradient(180deg,#0c211a,#07130f)!important;
+  box-shadow:0 5px 18px #0007!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item {
+  align-content:center;min-height:50px!important;gap:3px!important;
+  border-radius:18px!important;
+}
+body.a2-redesign[data-screen] .bottom-nav .nav-item.active {
+  background:#102c22!important;box-shadow:inset 0 0 0 1px #58fbc21c!important;
+}
+body.a2-redesign[data-screen] .nav-item.active svg {filter:none!important}
+body.a2-redesign[data-screen] .content {
+  padding-bottom:calc(80px + env(safe-area-inset-bottom))!important;
+}
+.a2-redesign #modal.ios-home-operation.a2-ledger-sheet[open] {
+  height:min(570px,calc(var(--operation-viewport,100dvh) * .76))!important;
+}
+.a2-redesign #modal.ios-home-operation.a2-ledger-sheet.ios-operation-keyboard[open] {
+  height:min(570px,calc(var(--operation-viewport,100dvh) - 14px))!important;
+}
+.a2-redesign #modal.a2-ledger-sheet .modal-card {height:100%!important}
+.a2-redesign #modal.a2-ledger-sheet #modalBody {overflow:auto;overscroll-behavior:contain}
+@media (prefers-reduced-motion:reduce) {
+  .a2-redesign .a2-add-operation {transition:none}
+}
