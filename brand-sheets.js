@@ -323,7 +323,8 @@
     const sameTarget = clientId === cfg.clientId && spreadsheetId === cfg.spreadsheetId;
     const connected = sameTarget && liveEnabled && accessToken && Date.now() < expiresAt;
     $('aosSyncLogin').hidden = Boolean(connected);
-    $('aosSyncLogin').disabled = busy || authorizing || Boolean(gisLoading);
+    $('aosSyncLogin').disabled = busy || authorizing;
+    $('aosSyncLogin').textContent = authorizing ? 'Подключение…' : 'Подключить Google';
     $('aosSyncNow').hidden = !connected;
     $('aosSyncNow').disabled = busy || authorizing;
     $('aosSyncDisconnect').hidden = !accessToken;
@@ -358,14 +359,16 @@
       const script = document.createElement('script');
       script.src = 'https://accounts.google.com/gsi/client';
       script.async = true;
-      script.onload = resolve;
-      script.onerror = () => {
-        script.remove();
-        reject(new Error('Не удалось загрузить вход Google. Проверь интернет.'));
+      const finish = (error) => {
+        clearTimeout(timer);
+        script.onload = script.onerror = null;
+        if (error) { script.remove(); reject(new Error(error)); }
+        else resolve();
       };
+      const timer = setTimeout(() => finish('Google не загрузился. Проверь интернет и повтори подключение.'), 12000);
+      script.onload = () => finish(window.google?.accounts?.oauth2 ? '' : 'Вход Google недоступен. Повтори подключение.');
+      script.onerror = () => finish('Не удалось загрузить вход Google. Проверь интернет и повтори подключение.');
       document.head.appendChild(script);
-    }).then(() => {
-      if (!window.google?.accounts?.oauth2) throw new Error('Вход Google недоступен.');
     }).finally(() => { gisLoading = null; updateDialogActions(); });
     updateDialogActions();
     return gisLoading;
@@ -373,27 +376,37 @@
   async function login() {
     fromInputs();
     if (!window.google?.accounts?.oauth2) {
+      status('Загрузка входа Google…');
       await ensureGIS();
-      status('Google готов. Нажми «Подключить Google», чтобы открыть окно входа.');
+      status('Google готов. Нажми «Подключить Google» ещё раз.');
       return;
     }
     status('Подключение к Google… После входа обновление данных будет автоматическим.');
     await new Promise((resolve,reject) => {
+      let settled = false;
+      const finish = (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (error) reject(error); else resolve();
+      };
+      const timer = setTimeout(() => finish(new Error('Google не ответил. Нажми «Подключить Google» повторно.')), 120000);
       try {
         tokenClient = google.accounts.oauth2.initTokenClient({
           client_id:cfg.clientId,scope:SCOPE,
-          error_callback: error => reject(new Error(error.type === 'popup_closed' ? 'Окно входа закрыто. Можно подключиться повторно.' : 'Не удалось открыть окно входа Google.')),
+          error_callback: error => finish(new Error(error.type === 'popup_closed' ? 'Окно входа закрыто. Можно подключиться повторно.' : error.type === 'popup_failed_to_open' ? 'Google не открыл окно входа. Разреши всплывающие окна и повтори.' : 'Не удалось открыть окно входа Google.')),
           callback:response => {
+            if (settled) return;
             if (response.error || !response.access_token) {
-              reject(new Error(response.error_description || response.error || 'Вход отменён.'));return;
+              finish(new Error(response.error_description || response.error || 'Вход отменён.'));return;
             }
             accessToken=response.access_token;
             expiresAt=Date.now()+(Math.max(60,Number(response.expires_in)||3600)-30)*1000;
-            resolve();
+            finish();
           }
         });
         tokenClient.requestAccessToken({ prompt: '' });
-      } catch (err) {reject(err);}
+      } catch (err) {finish(err);}
     });
     liveEnabled = true;
     needsLogin = false;
@@ -748,7 +761,7 @@
     updateDialogActions();
     if (!dialog.open) dialog.showModal();
     if (cfg.clientId && navigator.onLine && !window.google?.accounts?.oauth2) {
-      ensureGIS().catch(error => { if (dialog.open) status(error.message,'error'); });
+      ensureGIS().catch(error => { if (dialog.open && !authorizing) status(error.message,'error'); });
     }
     if (busy) return;
     const details = window.AlexanderSheetsStatus();
