@@ -35,12 +35,14 @@
   });
   let cfg = read(SETTINGS_KEY);
   const restoredCheckpoint = read(CHECKPOINT_KEY);
+  const DEFAULT_SPREADSHEET = '10s5KwOTc6tY5NwgD737IpDPo0yKfEM_tkqXQaGJJFeU';
+  if (!cfg.spreadsheetId) cfg.spreadsheetId = DEFAULT_SPREADSHEET;
   let accessToken = '', expiresAt = 0, tokenClient = null, busy = false;
   let liveEnabled = false, lastSynced = '', lastVerifiedAt = restoredCheckpoint.sheetId === cfg.spreadsheetId ? restoredCheckpoint.verifiedAt || '' : '', debounceTimer = 0, dialog, statusNode;
   let inMemoryFinance = null, localPersisted = true, dataStorageWarning = '';
   let needsLogin = false, lastRetainedRows = 0;
   const retainedSummary = count => count ? ' Импортировано операций: ' + count + '.' : '';
-  let syncAgain = false;
+  let syncAgain = false, authorizing = false;
   // When app.js saves financial data, verify durable storage. On QuotaExceeded,
   // retry without old undo snapshots (history ONLY). Never delete live records.
   // The original app.js silently catches storage errors and keeps a temporary copy.
@@ -148,9 +150,64 @@
     ];
   }
 
+  const GOAL_HEADERS = ['№','Цель','Формулировка','План достижения','Ориентиры и критерии'];
+  const AI_HEADERS = ['ID','Дата и время проверки','AI-специалист','Направление','Источник данных','Период анализа','Подтверждённый факт','Вывод','Риск или возможность','Рекомендация','Приоритет','Статус','Следующая проверка','Подтверждение исполнения'];
+  const READ_MODELS_KEY = 'aos_sheets_read_models_v1';
+  let readModels = read(READ_MODELS_KEY);
+  let readModelsRequest = null;
+  window.AlexanderSheetsReadModels = () => readModels.sheetId === cfg.spreadsheetId ? readModels : {};
+
+  function checkedReadRows(result, headers) {
+    const [header,...rows] = result.valueRanges?.[0]?.values || [];
+    if (!header || !headers.every((value,i) => header[i] === value)) throw new Error('Заголовки источника отличаются.');
+    return rows;
+  }
+
+  function checkedAiResults(rows) {
+    const counts = new Map();
+    for (const [id] of rows) counts.set(safe(id).trim(),(counts.get(safe(id).trim()) || 0)+1);
+    return rows.flatMap(([id,when,specialist,direction,source,period,fact,conclusion,signal,recommendation,priority,status,nextCheck,evidence]) => {
+      const key = safe(id).trim();
+      const date = Date.parse(when);
+      if (!key || counts.get(key) !== 1 || !safe(fact).trim() || !safe(specialist).trim() || !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(when) || !Number.isFinite(date) || date > Date.now() + 300000) return [];
+      return [{id:key, checkedAt:new Date(date).toISOString(),specialist,direction,source,period,fact,conclusion,signal,recommendation,priority,status,nextCheck,evidence}];
+    }).sort((a,b) => b.checkedAt.localeCompare(a.checkedAt)).slice(0,10);
+  }
+
+  function refreshReadModels() {
+    const sheetId = cfg.spreadsheetId;
+    const token = accessToken;
+    const goalsSheetId = cfg.goalsSpreadsheetId;
+    if (!liveEnabled || !navigator.onLine || readModelsRequest?.token === token) return;
+    const request = { token };
+    readModelsRequest = request;
+    const valuePath = (tab,columns) => '/values:batchGet?' + new URLSearchParams({ranges:quote(tab) + '!' + columns,valueRenderOption:'FORMATTED_VALUE'});
+    Promise.allSettled([
+      goalsSheetId ? googleApi(valuePath('Цели 2027','A1:E'),{},goalsSheetId).then(result => checkedReadRows(result,GOAL_HEADERS).filter(row => safe(row[0]).trim() && safe(row[1]).trim())) : Promise.resolve(undefined),
+      googleApi(valuePath('AOS_AI_Результаты','A1:N')).then(result => checkedAiResults(checkedReadRows(result,AI_HEADERS)))
+    ]).then(([goals,ai]) => {
+      if (cfg.spreadsheetId !== sheetId || accessToken !== token || cfg.goalsSpreadsheetId !== goalsSheetId || !liveEnabled) return;
+      const previous = window.AlexanderSheetsReadModels();
+      readModels = {
+        sheetId,
+        goalsSheetId,
+        goals: goals.status === 'fulfilled' ? goals.value : previous.goalsSheetId === goalsSheetId ? previous.goals : undefined,
+        ai: ai.status === 'fulfilled' ? ai.value : previous.ai,
+        goalsError: goals.status !== 'fulfilled',
+        aiError: ai.status !== 'fulfilled'
+      };
+      if (JSON.stringify(previous) === JSON.stringify(readModels)) return;
+      try { localStorage.setItem(READ_MODELS_KEY,JSON.stringify(readModels)); } catch (_) {}
+      window.dispatchEvent(new Event('aos:sheets-read-models'));
+    }).finally(() => { if (readModelsRequest === request) readModelsRequest = null; });
+  }
+
   window.AlexanderSheetsStatus = () => {
     const connected = Boolean(liveEnabled && accessToken && cfg.spreadsheetId && Date.now() < expiresAt);
-    return { connected, verifiedAt: lastVerifiedAt, current: localPersisted && connected && !!lastSynced && lastSynced === JSON.stringify(sheetPayload()) };
+    const local = JSON.stringify(sheetPayload());
+    const checkpoint = read(CHECKPOINT_KEY);
+    const pending = Boolean(pendingNotice || (checkpoint.sheetId === cfg.spreadsheetId && checkpoint.localFingerprint && checkpoint.localFingerprint !== local));
+    return { connected, busy:busy || authorizing, pending, offline:!navigator.onLine, error: statusNode?.dataset.kind === 'error', verifiedAt: lastVerifiedAt, current: localPersisted && connected && !!lastSynced && lastSynced === local };
   };
 
 
@@ -205,44 +262,54 @@
   function onLocalFinanceChanged() {
     observeLocalSave();
     queueSync();
+    if (statusNode) status(statusNode.textContent,statusNode.dataset.kind);
   }
 
   function status(message, kind = '') {
-    window.dispatchEvent(new Event('aos:sheets-status'));
     if (!statusNode) return;
     statusNode.textContent = message;
     statusNode.dataset.kind = kind;
     updateDialogActions();
+    const current = window.AlexanderSheetsStatus();
+    $('aosSyncPending').textContent = current.pending ? 'Есть изменения, ожидающие подтверждения' : '';
+    $('aosSyncLast').textContent = current.verifiedAt
+      ? 'Последняя успешная синхронизация: ' + new Date(current.verifiedAt).toLocaleString('ru-RU')
+      : 'Успешных синхронизаций пока нет';
+    window.dispatchEvent(new Event('aos:sheets-status'));
   }
   function connectionInputs() {
     const clientId = $('aosGoogleClient').value.trim();
-    const rawId = $('aosGoogleSheet').value.trim();
-    const match = rawId.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
-    const spreadsheetId = match ? match[1] : rawId;
-    return { clientId, spreadsheetId };
+    const sheetId = value => {
+      const trimmed = value.trim();
+      return trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)?.[1] || trimmed;
+    };
+    return {clientId, spreadsheetId:sheetId($('aosGoogleSheet').value), goalsSpreadsheetId:sheetId($('aosGoogleGoals').value)};
   }
   function updateDialogActions() {
     const { clientId, spreadsheetId } = connectionInputs();
     const sameTarget = clientId === cfg.clientId && spreadsheetId === cfg.spreadsheetId;
     const connected = sameTarget && liveEnabled && accessToken && Date.now() < expiresAt;
     $('aosSyncLogin').hidden = Boolean(connected);
+    $('aosSyncLogin').disabled = busy || authorizing;
     $('aosSyncNow').hidden = !connected;
-    $('aosSyncNow').disabled = busy;
+    $('aosSyncNow').disabled = busy || authorizing;
     $('aosSyncDisconnect').hidden = !accessToken;
+    $('aosSyncDisconnect').disabled = busy || authorizing;
     $('aosResolveAccounts').hidden = !connected || busy || accountConflict?.sheetId !== cfg.spreadsheetId;
   }
   function fromInputs() {
-    const { clientId, spreadsheetId } = connectionInputs();
+    const { clientId, spreadsheetId, goalsSpreadsheetId } = connectionInputs();
     if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)) throw new Error('Введи полный OAuth Client ID (оканчивается на .apps.googleusercontent.com).');
     if (!/^[a-zA-Z0-9_-]{15,200}$/.test(spreadsheetId)) throw new Error('Вставь ссылку на Google Таблицу или её ID.');
+    if (goalsSpreadsheetId && !/^[a-zA-Z0-9_-]{15,200}$/.test(goalsSpreadsheetId)) throw new Error('Укажи ссылку или ID таблицы «Цели 2027».');
     const includePlan = $('aosIncludePlan').checked;
     const targetChanged = clientId !== cfg.clientId || spreadsheetId !== cfg.spreadsheetId;
-    const changed = targetChanged || includePlan !== Boolean(cfg.includePlan);
+    const changed = targetChanged || includePlan !== Boolean(cfg.includePlan) || goalsSpreadsheetId !== (cfg.goalsSpreadsheetId || '');
     if (busy && changed) throw new Error('Дождись окончания текущей синхронизации.');
     if (targetChanged) {
       accessToken = ''; expiresAt = 0; liveEnabled = false; lastSynced = ''; lastVerifiedAt = '';
     }
-    cfg = { clientId, spreadsheetId, includePlan };
+    cfg = { clientId, spreadsheetId, includePlan, goalsSpreadsheetId };
     if (changed) {
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg)); }
       catch { dataStorageWarning = 'Настройки Google не сохранились на устройстве.'; }
@@ -267,7 +334,9 @@
     await new Promise((resolve,reject) => {
       try {
         tokenClient = google.accounts.oauth2.initTokenClient({
-          client_id:cfg.clientId,scope:SCOPE,callback:response => {
+          client_id:cfg.clientId,scope:SCOPE,
+          error_callback: error => reject(new Error(error.type === 'popup_closed' ? 'Окно входа закрыто. Можно подключиться повторно.' : 'Не удалось открыть окно входа Google.')),
+          callback:response => {
             if (response.error || !response.access_token) {
               reject(new Error(response.error_description || response.error || 'Вход отменён.'));return;
             }
@@ -282,11 +351,12 @@
     liveEnabled = true;
     needsLogin = false;
     status('Доступ к Google получен. Проверяем запись данных…');
+    refreshReadModels();
     await sync(true);
   }
-  async function googleApi(path, options = {}) {
-    if (!accessToken || Date.now() >= expiresAt) throw new Error('Срок входа истёк. Нажми «Войти через Google» ещё раз.');
-    const response = await fetch(API+encodeURIComponent(cfg.spreadsheetId)+path, {
+  async function googleApi(path, options = {}, spreadsheetId = cfg.spreadsheetId) {
+    if (!accessToken || Date.now() >= expiresAt) throw new Error('Срок входа истёк. Нажми «Подключить Google» ещё раз.');
+    const response = await fetch(API+encodeURIComponent(spreadsheetId)+path, {
       ...options,
       headers:{Authorization:'Bearer '+accessToken,...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}
     });
@@ -302,7 +372,7 @@
     const known = new Set((result.sheets||[]).map(item => item.properties?.title));
     const missing = tabs.filter(t=>!known.has(t.title));
     if (!missing.length)return;
-    await googleApi(':batchUpdate',{method:'POST',body:JSON.stringify({requests:missing.map(t=>({addSheet:{properties:{title:t.title}}}))})});
+    throw new Error('В таблице отсутствуют обязательные листы: ' + missing.map(tab => tab.title).join(', ') + '.');
   }
   function rangeParams(tabs, tail) {
     return tabs.map(t=>'ranges='+encodeURIComponent(quote(t.title)+'!'+tail)).join('&');
@@ -367,7 +437,7 @@
     if (!liveEnabled || !cfg.spreadsheetId || !accessToken || Date.now() >= expiresAt) {
       liveEnabled = false;
       needsLogin = true;
-      status('Нажми «Войти через Google». Настройки уже сохранены.', 'error');
+      status('Нажми «Подключить Google». Настройки уже сохранены.', 'error');
       finishSyncNotice(JSON.stringify(sheetPayload()), 'error', 'Войди через Google повторно');
       return;
     }
@@ -471,6 +541,17 @@
         if(!changed.includes(update))update.values=normalizedRows(before[index]?.values||[],tabs[index].headers.length);
       });
       if(changed.length){
+        // A value update must never replace a formula in a managed range.
+        const formulaQuery = changed.map(update => {
+          const index = updates.indexOf(update);
+          const lastColumn = String.fromCharCode(64 + tabs[index].headers.length);
+          const lastRow = Math.max(1,update.values.length,before[index]?.values?.length || 0);
+          return 'ranges=' + encodeURIComponent(update.range + ':' + lastColumn + lastRow);
+        }).join('&') + '&valueRenderOption=FORMULA';
+        const formulaSnapshot = await googleApi('/values:batchGet?' + formulaQuery);
+        if (formulaSnapshot.valueRanges?.some(range => range.values?.some(row => row.some(value => typeof value === 'string' && value.startsWith('='))))) {
+          throw new Error('В изменяемом диапазоне есть формулы. Запись остановлена.');
+        }
         // Recheck the remote snapshot and local fingerprint just before writing.
         const fresh=await googleApi('/values:batchGet?'+query);
         if(JSON.stringify(fresh.valueRanges||[])!==JSON.stringify(before)||JSON.stringify(sheetPayload())!==fingerprint)throw Error('Данные изменились во время проверки. Повтори синхронизацию.');
@@ -495,7 +576,7 @@
           throw new Error('Google вернул отличающиеся данные в «' + tab.title + '». Запись не подтверждена.');
       });
       const verifiedTabs = Object.fromEntries(tabs.map((tab, index) => [tab.title, comparisonRows(tab, updates[index].values)]));
-      try { localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ sheetId: cfg.spreadsheetId, verifiedAt: syncedAt, operationLocalIds: data[operationIndex].map(row=>safe(row[0])), tabs: { ...previous, ...verifiedTabs } })); }
+      try { localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ sheetId: cfg.spreadsheetId, verifiedAt: syncedAt, operationLocalIds: data[operationIndex].map(row=>safe(row[0])), localFingerprint:fingerprint, tabs: { ...previous, ...verifiedTabs } })); }
       catch { throw new Error('Запись прочитана, но устройство не сохранило контрольную копию.'); }
       accountConflict = null;
       lastSynced = fingerprint;
@@ -510,21 +591,21 @@
         liveEnabled = false;
         needsLogin = true;
       }
-      status((needsLogin ? 'Нажми «Войти через Google». ' : '') + 'Запись не подтверждена. ' + error.message, 'error');
+      status((needsLogin ? 'Нажми «Подключить Google». ' : '') + 'Запись не подтверждена. ' + error.message, 'error');
       finishSyncNotice(fingerprint, 'error', needsLogin ? 'Войди через Google повторно' : 'Открой настройки Google Таблиц');
     } finally {
       busy = false;
-      if (statusNode) updateDialogActions();
+      if (statusNode) status(statusNode.textContent,statusNode.dataset.kind);
       if (syncAgain) { syncAgain = false; queueSync(); }
     }
   }
   function queueSync(){
-    if(!liveEnabled||document.hidden||!localPersisted)return;
+    if(!liveEnabled||document.hidden||!localPersisted||!navigator.onLine)return;
     if(busy){syncAgain=true;return;}
     if(Date.now() >= expiresAt) {
       liveEnabled=false;
       needsLogin=true;
-      status('Google просит обновить доступ. Один раз нажми «Войти через Google». Новые записи останутся в Alexander OS.', 'error');
+      status('Google просит обновить доступ. Один раз нажми «Подключить Google». Новые записи останутся в Alexander OS.', 'error');
       finishSyncNotice(JSON.stringify(sheetPayload()), 'error', 'Войди через Google повторно');
       return;
     }
@@ -542,6 +623,7 @@
   function openDialog() {
     $('aosGoogleClient').value = cfg.clientId || '';
     $('aosGoogleSheet').value = cfg.spreadsheetId || '';
+    $('aosGoogleGoals').value = cfg.goalsSpreadsheetId || '';
     $('aosIncludePlan').checked = !!cfg.includePlan;
     $('aosSyncSettings').open = !cfg.clientId || !cfg.spreadsheetId;
     $('aosSyncTools').open = false;
@@ -551,7 +633,7 @@
     const details = window.AlexanderSheetsStatus();
     const last = details.verifiedAt ? ' Последняя проверенная запись: ' + new Date(details.verifiedAt).toLocaleString('ru-RU') + '.' + retainedSummary(lastRetainedRows) : '';
     if (needsLogin || cfg.clientId && !details.connected) {
-      status('Нажми «Войти через Google». Настройки уже сохранены.' + last);
+      status('Нажми «Подключить Google». Настройки уже сохранены.' + last);
     } else if (statusNode.dataset.kind === 'error') {
       return;
     } else if (details.verifiedAt) {
@@ -568,12 +650,14 @@
     dialog.innerHTML=`
       <div class="aos-sync-panel">
         <header class="aos-sync-head">
-          <h2 id="aosSyncTitle">Google Таблицы</h2>
+          <h2 id="aosSyncTitle">Синхронизация Google</h2>
           <button id="aosSyncClose" type="button" aria-label="Закрыть">✕</button>
         </header>
         <div class="aos-sync-state" id="aosSyncStatus" role="status" aria-live="polite"></div>
+        <p id="aosSyncLast" class="aos-sync-status-line"></p>
+        <p id="aosSyncPending" class="aos-sync-status-line"></p>
         <details id="aosSyncSettings" class="aos-sync-details">
-          <summary>Параметры подключения</summary>
+          <summary>Настройки подключения</summary>
           <div class="aos-sync-fields">
             <label class="aos-sync-label">OAuth Client ID
               <input id="aosGoogleClient" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="…apps.googleusercontent.com">
@@ -581,11 +665,14 @@
             <label class="aos-sync-label">Ссылка или ID таблицы
               <input id="aosGoogleSheet" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…">
             </label>
+            <label class="aos-sync-label">Таблица «Цели 2027»
+              <input id="aosGoogleGoals" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ссылка или ID отдельной таблицы">
+            </label>
             <label class="aos-sync-check"><input id="aosIncludePlan" type="checkbox">Синхронизировать задачи, проекты, цели, желания и мечты</label>
           </div>
         </details>
         <div class="aos-sync-primary">
-          <button type="button" class="ios-cta" id="aosSyncLogin">Войти через Google</button>
+          <button type="button" class="ios-cta" id="aosSyncLogin">Подключить Google</button>
           <button type="button" class="ios-cta" id="aosSyncNow" hidden>Обновить сейчас</button>
           <button type="button" id="aosResolveAccounts" hidden>Использовать счета с устройства</button>
         </div>
@@ -615,8 +702,15 @@
         status(error.message, 'error');
       }
     });
-    $('aosSyncLogin').addEventListener('click',async()=>{try{await login();}catch(e){status(e.message,'error');}});
-    $('aosSyncNow').addEventListener('click',async()=>{try{fromInputs();if(!liveEnabled)throw new Error('Сначала войди через Google.');await sync(true);}catch(e){status(e.message,'error');}});
+    $('aosSyncLogin').addEventListener('click',async()=>{
+      if (busy || authorizing) return;
+      authorizing = true;
+      updateDialogActions();
+      try { await login(); }
+      catch (e) { status(e.message,'error'); }
+      finally { authorizing = false; status(statusNode.textContent,statusNode.dataset.kind); }
+    });
+    $('aosSyncNow').addEventListener('click',async()=>{try{fromInputs();if(!liveEnabled)throw new Error('Сначала войди через Google.');refreshReadModels();await sync(true);}catch(e){status(e.message,'error');}});
     $('aosResolveAccounts').addEventListener('click', () => {
       if (!accountConflict || !confirm('Заменить счета в Google Таблицах счетами с этого устройства? Текущие строки будут сохранены в резервной копии на устройстве.')) return;
       sync(true, false, accountConflict);
@@ -633,15 +727,22 @@
     let lastRemoteAudit=0;
     function auditRemote(){
       if(!liveEnabled||document.hidden||busy||!localPersisted||Date.now()-lastRemoteAudit<15000)return;
-      lastRemoteAudit=Date.now();sync(false,true);
+      lastRemoteAudit=Date.now();
+      refreshReadModels();
+      sync(false,true);
     }
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)auditRemote();});
     window.addEventListener('pageshow',auditRemote);
-    window.addEventListener('online',auditRemote);
+    window.addEventListener('online', () => {
+      auditRemote();
+      status(statusNode.textContent,statusNode.dataset.kind);
+      queueSync();
+    });
+    window.addEventListener('offline', () => status(statusNode.textContent,statusNode.dataset.kind));
     // Poll while open and authenticated; iOS suspends background timers.
     setInterval(auditRemote,60000);
     setInterval(queueSync,7000);
-    window.dispatchEvent(new Event('aos:sheets-status'));
+    status(cfg.clientId ? 'Настройки Google сохранены на этом устройстве.' : 'Для первого подключения нужна конфигурация Google.');
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup,{once:true});else setup();
 })();
