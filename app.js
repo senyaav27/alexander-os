@@ -4961,7 +4961,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-home-reference');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-meters');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
@@ -5005,7 +5005,12 @@ ${JSON.stringify(state, null, 2)}
   const rPercent = (current, target) => target > 0 && Number.isFinite(Number(current)) ? Math.round(current / target * 100) : null;
   const rClamp = value => Math.max(0, Math.min(100, value));
   const rProgress = (value, label = 'Прогресс') => value === null ? '' : `<progress class="a2-progress" max="100" value="${rClamp(value)}" aria-label="${label}"></progress>`;
-  const rRing = value => `<div class="a2-ring" style="--value:${rClamp(value ?? 0)}%"><strong>${value === null ? '—' : value + '%'}</strong></div>`;
+  let rRingId = 0;
+  const rRing = value => {
+    const percent = rClamp(value ?? 0);
+    const id = 'a2-ring-meter-' + (++rRingId);
+    return `<div class="a2-ring" role="img" aria-label="${value === null ? 'Прогресс не определён' : 'Прогресс: ' + value + '%'}"><svg class="a2-ring-svg" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0%" y1="0%" x2="65%" y2="100%"><stop stop-color="#9dff9d"/><stop offset=".4" stop-color="#45fda1"/><stop offset="1" stop-color="#00df79"/></linearGradient></defs><circle class="a2-ring-track" cx="50" cy="50" r="39" fill="none" stroke-width="10"/>${percent > 0 ? `<circle class="a2-ring-fill" cx="50" cy="50" r="39" pathLength="100" stroke="url(#${id})" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="${percent} 100" transform="rotate(-90 50 50)"/>` : ''}</svg><strong>${value === null ? '—' : value + '%'}</strong></div>`;
+  };
   const rPeriod = analytics => `<label class="a2-period" for="financeMonthPicker">${uiIcon('calendar')}<span>${esc(monthName(analytics.selectedMonth))}</span><input id="financeMonthPicker" type="month" value="${analytics.selectedMonth}" aria-label="Месяц"></label>`;
   const rHeading = (title, detail = '') => `<div class="a2-section-head"><h2>${title}</h2>${detail}</div>`;
   const rBadge = text => `<span class="a2-badge">${esc(text)}</span>`;
@@ -5028,7 +5033,7 @@ ${JSON.stringify(state, null, 2)}
     const points = values.map((value,i) => [2 + 216 * i / (values.length-1),40 - 36 * (value-min) / spread]);
     const path = rChartPath(points);
     const [x,y] = points.at(-1);
-    return `<div class="hero-sparkline"><svg viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="a2-capital-area" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".36"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path d="${path} L 218 44 H 2 Z" fill="url(#a2-capital-area)"/><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="${x}" cy="${y}" r="2.4" fill="#bdffe8"/></svg></div>`;
+    return `<div class="hero-sparkline"><svg viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="a2-capital-area" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".36"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path d="${path} L 218 44 H 2 Z" fill="url(#a2-capital-area)"/><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="2" fill="#bdffe8"/></svg></div>`;
   }
 
   function rCapitalHistory() {
@@ -5057,7 +5062,7 @@ ${JSON.stringify(state, null, 2)}
       <section class="a2-available"><svg class="a2-orbit" viewBox="0 0 300 300" aria-hidden="true" focusable="false"><defs><linearGradient id="a2-orbit-track" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#28453e"/><stop offset=".62" stop-color="#15352c"/><stop offset="1" stop-color="#04100c" stop-opacity="0"/></linearGradient><linearGradient id="a2-orbit-light" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#063b27" stop-opacity=".18"/><stop offset=".28" stop-color="#00ab61"/><stop offset=".75" stop-color="#00f395"/><stop offset="1" stop-color="#75ffcb"/></linearGradient><radialGradient id="a2-orbit-center"><stop stop-color="#031410" stop-opacity=".92"/><stop offset="1" stop-color="#020b09" stop-opacity=".87"/></radialGradient></defs><circle cx="150" cy="150" r="138" fill="url(#a2-orbit-center)" stroke="url(#a2-orbit-track)" stroke-width="11"/><path class="a2-orbit-arc" d="M 48 243 A 138 138 0 0 1 185 16.5" fill="none" stroke="url(#a2-orbit-light)" stroke-width="11" stroke-linecap="round"/><circle class="a2-orbit-dot" cx="185" cy="16.5" r="6.6" fill="#9dffda"/></svg>${rIcon('wallet')}<p>Доступные деньги <button class="a2-home-info" id="a2AvailableInfo" type="button" aria-label="Как рассчитываются доступные деньги">i</button></p><strong>${money(a.freeBalance)}</strong><button id="a2AddOperation" class="a2-primary a2-add-operation" type="button" aria-label="Добавить операцию">${uiIcon('plus')}</button></section>
       ${rCapitalCard(a,true)}
       <div class="a2-two">${rCard(rValue('Доход за месяц',money(a.monthIncome),'layers'))}${rCard(rValue('Расходы сегодня',money(a.todayExpense),'wallet'))}</div>
-      ${rCard(rHeading('Расходы за неделю',`<strong>${money(a.weekExpense)}</strong>`) + `<div class="a2-bars">${week.map(d => `<div class="${d.today ? 'today' : ''}"><small>${d.value === null ? '' : shortMoney(d.value)}</small><span style="--size:${(d.value || 0)/max*100}%"></span><small>${d.label}</small></div>`).join('')}</div>`)}
+      ${rCard(rHeading('Расходы за неделю',`<strong>${money(a.weekExpense)}</strong>`) + `<div class="a2-bars">${week.map(d => `<div class="${d.today ? 'today' : ''}" style="--size:${(d.value || 0)/max*100}%"><div class="a2-bar-plot"><small class="a2-bar-value">${d.value === null ? '' : shortMoney(d.value)}</small><span class="a2-bar-fill" aria-hidden="true"></span></div><small class="a2-bar-day">${d.label}</small></div>`).join('')}</div>`)}
       ${rCard(`<div><h2>${uiIcon('shield')} Финансовая подушка</h2><p><strong>${money(a.cushion)}</strong> <small>из ${money(reserveTarget)}</small></p>${rProgress(reserve,'Прогресс финансовой подушки')}</div>${rRing(reserve)}`,'a2-reserve')}
       ${next ? rRow(rIcon('target'),`<small>Ближайшая цель</small><strong>${esc(next.title)}</strong>`,uiIcon('arrow'), 'id="a2NearestGoal"') : ''}
       </div>`;
@@ -5180,7 +5185,7 @@ ${JSON.stringify(state, null, 2)}
       const points = bins.map((b,i) => [x(i),y(b[key])]);
       const path = rChartPath(points);
       const gradient = `a2-area-${key}`;
-      return `<defs><linearGradient id="${gradient}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".29"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${path} L ${x(bins.length-1)} 112 H 30 Z" fill="url(#${gradient})"/><path class="a2-chart-line" d="${path}" fill="none" stroke="${color}" stroke-width="2"/>${points.map(([px,py],i) => (i === points.length-1 || i % Math.max(1,Math.ceil(points.length/5)) === 0) ? `<circle cx="${px}" cy="${py}" r="2.3" fill="${color}"/>` : '').join('')}`;
+      return `<defs><linearGradient id="${gradient}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".29"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${path} L ${x(bins.length-1)} 112 H 30 Z" fill="url(#${gradient})"/><path class="a2-chart-line" d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>${points.map(([px,py],i) => (i === points.length-1 || i % Math.max(1,Math.ceil(points.length/5)) === 0) ? `<circle cx="${px}" cy="${py}" r="2.3" fill="${color}"/>` : '').join('')}`;
     };
     return `<svg class="a2-flow" viewBox="0 0 400 138" role="img" aria-label="Накопительные доходы и расходы по дням месяца">${[16,48,80,112].map((h,i) => `<path d="M30 ${h}H390" stroke="#19332b"/><text x="0" y="${h+3}">${shortMoney(max*(3-i)/3)}</text>`).join('')}${series('expense','#adc9c2')}${series('income','#35fbbb')}${bins.map((b,i) => i === bins.length-1 || i % Math.max(1,Math.ceil(bins.length/5)) === 0 && i < bins.length-2 ? `<text x="${x(i)}" y="132" text-anchor="middle">${b.label}</text>` : '').join('')}</svg>`;
   }
