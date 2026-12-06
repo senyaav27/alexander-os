@@ -499,6 +499,42 @@
     return rows.length;
   };
 
+  // Explicit user-approved goal imports; keep local-only goals and local metadata.
+  window.AlexanderSheetsImportGoals = rows => {
+    if (modal.open) throw Error('Закрой форму редактирования перед импортом целей.');
+    const old = state;
+    const goals = state.goals.map(goal => ({...goal}));
+    const ids = new Map(goals.map((goal,i) => [String(goal.id),i]));
+    const deleted = new Set((state.trash || []).filter(row => row.collection === 'goals').map(row => String(row.item?.id)));
+    const seen = new Set();
+    for (const row of rows) {
+      const [id,title,current,target,deadline,unit,nextAction] = row;
+      if (typeof id !== 'string' || !id.trim() || seen.has(id) || deleted.has(id) ||
+          typeof title !== 'string' || !title.trim() || typeof current !== 'number' || !Number.isFinite(current) ||
+          typeof target !== 'number' || !Number.isFinite(target) || target <= 0 ||
+          (deadline && (typeof deadline !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(deadline) || !Number.isFinite(Date.parse(deadline)) || new Date(deadline+'T00:00:00Z').toISOString().slice(0,10)!==deadline)) ||
+          (unit && typeof unit !== 'string') || (nextAction && typeof nextAction !== 'string'))
+        throw Error('Проверь поля цели «' + String(title || id) + '» в Google Таблицах. Импорт остановлен.');
+      seen.add(id);
+      const index = ids.get(id);
+      if (index === undefined && goals.some(goal => String(goal.title).trim().toLocaleLowerCase('ru') === title.trim().toLocaleLowerCase('ru')))
+        throw Error('Есть цель с таким же названием и другим ID: «' + title + '». Сначала сопоставь записи.');
+      const prior = index === undefined ? {} : goals[index];
+      const item = {monthlyPlan:0,autoSource:'none',createdAt:new Date().toISOString(),...prior,id,title,current,target,deadline:deadline||'',unit:unit||'',nextAction:nextAction||''};
+      if (index === undefined) { ids.set(id,goals.length);goals.push(item); } else goals[index]=item;
+    }
+    // A durable separate backup is required before modifying local goals.
+    try { localStorage.setItem('aos_goals_before_sheet_import',JSON.stringify({at:new Date().toISOString(),goals:state.goals})); }
+    catch (_) { throw Error('Не удалось сохранить резервную копию целей. Импорт остановлен.'); }
+    state={...state,goals,accounts:state.accounts.map(a=>({...a})),history:[...(state.history||[])]};
+    if(!saveState({label:'Импорт целей Google Sheets',snapshot:false})) {
+      state=old;
+      throw Error('Не удалось сохранить импорт целей на устройстве.');
+    }
+    render();
+    return rows.length;
+  };
+
   function collectionTitle(collection) {
     return ({
       tasks: 'Задача', transactions: 'Операция', obligations: 'Платёж', projects: 'Проект',
@@ -4961,7 +4997,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-meters');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-goal-sync');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }

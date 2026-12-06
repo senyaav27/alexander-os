@@ -309,6 +309,7 @@
     $('aosSyncDisconnect').hidden = !accessToken;
     $('aosSyncDisconnect').disabled = busy || authorizing;
     $('aosResolveAccounts').hidden = !connected || busy || accountConflict?.sheetId !== cfg.spreadsheetId;
+    renderGoalConflict(connected && !busy);
   }
   function fromInputs() {
     const { clientId, spreadsheetId, goalsSpreadsheetId } = connectionInputs();
@@ -322,6 +323,7 @@
     if (targetChanged) {
       accessToken = ''; expiresAt = 0; liveEnabled = false; lastSynced = ''; lastVerifiedAt = '';
     }
+    if (targetChanged || !includePlan) goalConflict = null;
     cfg = { clientId, spreadsheetId, includePlan, goalsSpreadsheetId };
     if (changed) {
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg)); }
@@ -403,6 +405,7 @@
     return tabs.map(t=>'ranges='+encodeURIComponent(quote(t.title)+'!'+tail)).join('&');
   }
   let accountConflict = null;
+  let goalConflict = null;
   function comparisonRows(tab, rows) {
     const width = tab.headers.length;
     const normalized = normalizedRows(rows, width);
@@ -410,7 +413,7 @@
       return [normalized[0], ...normalized.slice(1).map(row => row.slice(0, 7))
         .sort((a, b) => safe(a[0]).localeCompare(safe(b[0])))];
     }
-    if(tab.title==='AOS_Операции'&&normalized.length)return [normalized[0],...normalized.slice(1).sort((a,b)=>safe(a[0]).localeCompare(safe(b[0])))];
+    if(['AOS_Операции','AOS_Цели'].includes(tab.title)&&normalized.length)return [normalized[0],...normalized.slice(1).sort((a,b)=>safe(a[0]).localeCompare(safe(b[0])))];
     return normalized;
   }
 
@@ -456,7 +459,7 @@
   return true;
 }
 
-  async function sync(force = false, audit = false, approvedAccounts = null) {
+  async function sync(force = false, audit = false, approvedAccounts = null, approvedGoals = null) {
     if (busy) { syncAgain = true; return; }
     if (!localPersisted) { status('Синхронизация приостановлена: устройство не подтвердило сохранение.', 'error'); return; }
     if (!liveEnabled || !cfg.spreadsheetId || !accessToken || Date.now() >= expiresAt) {
@@ -477,6 +480,7 @@
       const query = rangeParams(tabs, 'A1:J') + '&valueRenderOption=UNFORMATTED_VALUE';
       const current = await googleApi('/values:batchGet?' + query);
       const before = current.valueRanges || [];
+      goalConflict = null;
       const syncedAt = new Date().toISOString();
       const checkpoint = read(CHECKPOINT_KEY);
       const previous = checkpoint.sheetId === cfg.spreadsheetId ? (checkpoint.tabs || {}) : {};
@@ -508,6 +512,10 @@
         if (ids.some(id => !id) || new Set(ids).size !== ids.length || oldIds.some(id => !id) || new Set(oldIds).size !== oldIds.length)
           throw new Error('В «' + tab.title + '» обнаружены пустые или повторяющиеся ID.');
         const localIds = new Set(ids);
+        const incomingGoals = tab.title === 'AOS_Цели' ? comparisonRows(tab, existing) : null;
+        const desiredGoals = incomingGoals ? comparisonRows(tab, [tab.headers,...data[index]]) : null;
+        const goalApproved = Boolean(incomingGoals && approvedGoals?.sheetId === cfg.spreadsheetId && JSON.stringify(approvedGoals.remote) === JSON.stringify(incomingGoals) && JSON.stringify(approvedGoals.local) === JSON.stringify(desiredGoals));
+        const reportGoalConflict = () => { goalConflict = {sheetId:cfg.spreadsheetId,remote:incomingGoals,local:desiredGoals,remoteOnly:existing.slice(1).some(row=>!localIds.has(safe(row[0]).trim()))}; throw Error('«AOS_Цели»: есть расхождения. Сравни версии ниже.'); };
         const remoteOnly = existing.slice(1).filter(row => !localIds.has(safe(row[0]).trim()));
         const checkpointRows = previous[tab.title];
         const priorById = new Map((checkpointRows || []).slice(1).map(row => [safe(row[0]).trim(), row]));
@@ -516,8 +524,10 @@
         // and its content has not changed since that snapshot.
         for (const row of remoteOnly) {
           const prior = priorById.get(safe(row[0]).trim());
-          if (!prior || JSON.stringify(comparableRow(row)) !== JSON.stringify(comparableRow(prior)))
+          if (!prior || JSON.stringify(comparableRow(row)) !== JSON.stringify(comparableRow(prior))) {
+            if (incomingGoals) reportGoalConflict();
             throw new Error('В «' + tab.title + '» есть новые или изменённые записи вне локальной копии. Синхронизация остановлена для защиты таблицы.');
+          }
         }
         const values = [tab.headers, ...data[index].map(row => tab.title === 'AOS_Счета' ? [...row.slice(0, 7), syncedAt] : row)];
         const incoming = comparisonRows(tab, existing);
@@ -546,6 +556,11 @@
           });
         const convergedChanges = safeRemoteTransition(incoming, desired, verified);
         if (!isOperations && !derivedAccountsOnly && !safeFirstSync && !convergedChanges && !same(incoming, verified) && !same(incoming, desired)) {
+          if (incomingGoals) {
+            if (!goalApproved || remoteOnly.length) reportGoalConflict();
+            try { localStorage.setItem('aos_goals_before_sheet_write_' + cfg.spreadsheetId, JSON.stringify({at:syncedAt,rows:existing})); }
+            catch (_) { throw Error('Не удалось сохранить резервную копию целей Google. Запись остановлена.'); }
+          } else {
           if (tab.title !== 'AOS_Счета') throw new Error('«' + tab.title + '» изменился вне приложения. Сверь данные в таблице перед повтором.');
           if (approvedAccounts?.sheetId !== cfg.spreadsheetId || !same(approvedAccounts.rows, existing)) {
             accountConflict = { sheetId: cfg.spreadsheetId, rows: existing };
@@ -553,6 +568,7 @@
           }
           try { localStorage.setItem('aos_accounts_before_sync_' + cfg.spreadsheetId, JSON.stringify(existing)); }
           catch { throw new Error('Не удалось сохранить резервную копию счетов. Запись остановлена.'); }
+          }
         }
         return { range: quote(tab.title) + '!A1', majorDimension: 'ROWS', values };
       });
@@ -645,6 +661,44 @@
     const a=document.createElement('a');a.href=url;a.download='alexander-os-finance-'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
     status('CSV выгружен из актуального состояния: '+rows.length+' операций.','success');
   }
+  function renderGoalConflict(available) {
+    const panel=$('aosGoalConflict');
+    if (!panel) return;
+    panel.hidden = !goalConflict || goalConflict.sheetId !== cfg.spreadsheetId || !cfg.includePlan;
+    if (panel.hidden) return;
+    const {remote,local,remoteOnly}=goalConflict;
+    const maps=rows=>new Map(rows.slice(1).map(row=>[safe(row[0]),row]));
+    const a=maps(remote),b=maps(local), lines=[];
+    for(const id of new Set([...a.keys(),...b.keys()])) {
+      const x=a.get(id),y=b.get(id);
+      if(JSON.stringify(x)===JSON.stringify(y)) continue;
+      lines.push(safe((x||y)[1])+' ['+id+']');
+      if(!x||!y) {lines.push(x?'Только в Google':'Только на устройстве');continue;}
+      remote[0].forEach((header,i)=>{if(i>0&&JSON.stringify(x[i])!==JSON.stringify(y[i]))lines.push(header+': Google «'+safe(x[i])+'» / устройство «'+safe(y[i])+'»');});
+    }
+    $('aosGoalDiff').textContent=lines.join('\n')||'Различается порядок строк или структура.';
+    $('aosGoalsFromGoogle').disabled=!available;
+    $('aosGoalsFromDevice').disabled=!available||remoteOnly;
+  }
+  async function importConflictGoals() {
+    if(busy||!goalConflict||goalConflict.sheetId!==cfg.spreadsheetId||!cfg.includePlan) return;
+    if(!confirm('Принять показанные значения Google для целей с одинаковыми ID и добавить цели из Google? Локальные цели без пары сохранятся. Автоматический прогресс продолжит рассчитываться из финансов.')) return;
+    const conflict=goalConflict,tab=PLAN_TABS.find(t=>t.title==='AOS_Цели');
+    busy=true;status('Проверяем версии целей перед импортом…');
+    let done=false;
+    try {
+      const response=await googleApi('/values:batchGet?'+rangeParams([tab],'A1:J')+'&valueRenderOption=UNFORMATTED_VALUE');
+      const remote=comparisonRows(tab,response.valueRanges?.[0]?.values||[]);
+      const local=comparisonRows(tab,[tab.headers,...sheetPayload()[activeTabs().findIndex(t=>t.title===tab.title)]]);
+      if(cfg.spreadsheetId!==conflict.sheetId||JSON.stringify(remote)!==JSON.stringify(conflict.remote)||JSON.stringify(local)!==JSON.stringify(conflict.local)) throw Error('Цели изменились. Нажми «Обновить сейчас» и проверь новые расхождения.');
+      if(typeof window.AlexanderSheetsImportGoals!=='function') throw Error('Обнови приложение перед импортом целей.');
+      const byId=new Map(local.slice(1).map(row=>[safe(row[0]),JSON.stringify(row)]));
+      window.AlexanderSheetsImportGoals(remote.slice(1).filter(row=>byId.get(safe(row[0]))!==JSON.stringify(row)));
+      goalConflict=null;done=true;
+    }catch(e){status(e.message,'error');}
+    finally{busy=false;updateDialogActions();}
+    if(done) await sync(true);
+  }
   function openDialog() {
     $('aosGoogleClient').value = cfg.clientId || '';
     $('aosGoogleSheet').value = cfg.spreadsheetId || '';
@@ -703,6 +757,12 @@
           <button type="button" class="ios-cta" id="aosSyncLogin">Подключить Google</button>
           <button type="button" class="ios-cta" id="aosSyncNow" hidden>Обновить сейчас</button>
           <button type="button" id="aosResolveAccounts" hidden>Использовать счета с устройства</button>
+          <div id="aosGoalConflict" hidden class="aos-sync-fields">
+            <strong>Расхождения целей</strong><div id="aosGoalDiff" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:34vh;overflow:auto"></div>
+            <button type="button" id="aosGoalsFromGoogle">Принять цели из Google</button>
+            <button type="button" id="aosGoalsFromDevice">Использовать цели с устройства</button>
+            <p>Ни одна версия не заменяется без твоего выбора. Перед заменой сохраняется резервная копия. Цели, которые есть только на устройстве, при импорте не удаляются.</p>
+          </div>
         </div>
         <details id="aosSyncTools" class="aos-sync-details">
           <summary>Экспорт и управление</summary>
@@ -742,6 +802,11 @@
     $('aosResolveAccounts').addEventListener('click', () => {
       if (!accountConflict || !confirm('Заменить счета в Google Таблицах счетами с этого устройства? Текущие строки будут сохранены в резервной копии на устройстве.')) return;
       sync(true, false, accountConflict);
+    });
+    $('aosGoalsFromGoogle').addEventListener('click', importConflictGoals);
+    $('aosGoalsFromDevice').addEventListener('click', () => {
+      if (busy || !goalConflict || goalConflict.remoteOnly || !confirm('Записать показанные цели устройства в Google? Текущие строки Google будут сохранены в локальной резервной копии.')) return;
+      sync(true,false,null,goalConflict);
     });
     $('aosSyncCSV').addEventListener('click',csv);
     $('aosSyncDisconnect').addEventListener('click',()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken,()=>{});accessToken='';expiresAt=0;lastSynced='';lastVerifiedAt='';liveEnabled=false;status('Google отключён. Локальные данные не удалены.','success');});
