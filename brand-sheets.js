@@ -339,6 +339,13 @@
     $('aosSyncDisconnect').disabled = busy || authorizing;
     $('aosResolveAccounts').hidden = !connected || busy || accountConflict?.sheetId !== cfg.spreadsheetId;
     renderGoalConflict(connected && !busy);
+    const home=$('aosHomeGoogleLogin');
+    if(home){
+      home.disabled=busy||authorizing||!!gisLoading;
+      home.dataset.connected=String(Boolean(connected));
+      home.setAttribute('aria-label',connected?'Обновить данные Google':'Войти в Google');
+      home.title=connected?'Обновить данные Google':'Войти в Google';
+    }
   }
   function fromInputs() {
     const { clientId, spreadsheetId, goalsSpreadsheetId } = connectionInputs();
@@ -950,6 +957,7 @@
       </div>`;
     document.body.append(dialog);
     statusNode=$('aosSyncStatus');
+    $('aosIncludePlan').checked=!!cfg.includePlan;
     $('aosSheetTrigger').addEventListener('click',openDialog);
     $('aosSyncClose').addEventListener('click',()=>dialog.close());
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
@@ -963,6 +971,31 @@
         $('aosIncludePlan').checked = !!cfg.includePlan;
         status(error.message, 'error');
       }
+    });
+    // Home shortcut: OAuth directly from the user gesture, never open the settings dialog.
+    $('aosHomeGoogleLogin')?.addEventListener('click',async()=>{
+      if(busy||authorizing)return;
+      if(!navigator.onLine){showSyncNotice('Google','Нет подключения к интернету','error');return;}
+      if(!window.google?.accounts?.oauth2 && !window.AlexanderSheetsStatus().connected){
+        try{await ensureGIS();showSyncNotice('Google','Вход готов. Нажми значок ещё раз.','pending');}
+        catch(e){showSyncNotice('Google',e.message,'error');}
+        return;
+      }
+      authorizing=true;
+      updateDialogActions();
+      try{
+        if(window.AlexanderSheetsStatus().connected){
+          refreshReadModels();
+          await Promise.allSettled([refreshBody(true),sync(true)]);
+        }else{
+          await login();
+        }
+        const result=window.AlexanderSheetsStatus();
+        if(result.current&&!result.error)showSyncNotice('Google','Синхронизация завершена','success');
+        else if(result.connected)showSyncNotice('Google подключён',result.error?statusNode.textContent:'Проверяем данные',result.error?'error':'pending');
+        else showSyncNotice('Google',statusNode.textContent,'error');
+      }catch(e){status(e.message,'error');showSyncNotice('Google',e.message,'error');}
+      finally{authorizing=false;status(statusNode.textContent,statusNode.dataset.kind);}
     });
     $('aosSyncLogin').addEventListener('click',async()=>{
       if (busy || authorizing) return;
