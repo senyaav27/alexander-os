@@ -1,4 +1,4 @@
-const CACHE = 'alexander-os-redesign-2-0-18';
+const CACHE = 'alexander-os-redesign-2-0-19';
 const ASSETS = [
   './',
   './index.html',
