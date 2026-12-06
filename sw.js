@@ -1,4 +1,4 @@
-const CACHE = 'alexander-os-redesign-2-0-20-weight';
+const CACHE = 'alexander-os-redesign-2-0-21-weight-auto';
 const ASSETS = [
   './',
   './index.html',
@@ -19,10 +19,10 @@ const ASSETS = [
   './senyaav-ai-v157.css?v=15.8.0',
   './motion-v155.css?v=15.8.0',
   './senyaav-ai-v157.js?v=2.0-goals',
-  './app.js?v=2.0-weight-sync',
+  './app.js?v=2.0-weight-auto',
   './brand-theme.css?v=15.8.0-home2',
   './iphone-interface.css?v=2.0-goals',
-  './brand-sheets.js?v=2.0-weight-sync',
+  './brand-sheets.js?v=2.0-weight-auto',
   './assets/home/imgA.svg',
   './assets/home/imgIconEye.svg',
   './assets/home/imgIconPlus.svg',

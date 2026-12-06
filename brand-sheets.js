@@ -10,6 +10,7 @@
   const CHECKPOINT_KEY = 'aos_sheets_review_checkpoint_v1';
   const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
   const API = 'https://sheets.googleapis.com/v4/spreadsheets/';
+  const DRIVE_METADATA_SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly';
   const FINANCE_TABS = [
     { title: 'AOS_Операции', headers: ['ID','Дата','Тип','Название','Сумма ₽','Категория','Счёт','Обязательность','Контекст','Создано'] },
     { title: 'AOS_Переводы', headers: ['ID','Дата','Откуда','Куда','Сумма ₽','Создано'] },
@@ -393,7 +394,7 @@
       const timer = setTimeout(() => finish(new Error('Google не ответил. Нажми «Подключить Google» повторно.')), 120000);
       try {
         tokenClient = google.accounts.oauth2.initTokenClient({
-          client_id:cfg.clientId,scope:SCOPE,
+          client_id:cfg.clientId,scope:bodySheetId ? SCOPE : SCOPE+' '+DRIVE_METADATA_SCOPE,
           error_callback: error => finish(new Error(error.type === 'popup_closed' ? 'Окно входа закрыто. Можно подключиться повторно.' : error.type === 'popup_failed_to_open' ? 'Google не открыл окно входа. Разреши всплывающие окна и повтори.' : 'Не удалось открыть окно входа Google.')),
           callback:response => {
             if (settled) return;
@@ -412,8 +413,7 @@
     needsLogin = false;
     status('Доступ к Google получен. Проверяем запись данных…');
     refreshReadModels();
-    refreshBody();
-    await sync(true);
+    await Promise.allSettled([refreshBody(true),sync(true)]);
   }
   async function googleApi(path, options = {}, spreadsheetId = cfg.spreadsheetId) {
     if (!accessToken || Date.now() >= expiresAt) throw new Error('Срок входа истёк. Нажми «Подключить Google» ещё раз.');
@@ -441,7 +441,7 @@
       history.replaceState(history.state,'',location.pathname+location.search);
     }
   } catch (_) {}
-  let bodyBusy = false, bodyTimer = 0, bodyMessage = '';
+  let bodyBusy = false, bodyTimer = 0, bodyMessage = '', bodyDiscoveryAfter=0, bodyRequest=null;
   function bodyStatus(message) {
     bodyMessage=message;
     if ($('aosBodyStatus')) $('aosBodyStatus').textContent=message;
@@ -469,15 +469,45 @@
     }
     return logs;
   }
-  async function refreshBody() {
-    if(bodyBusy||!bodySheetId||!liveEnabled||!navigator.onLine||document.hidden||Date.now()>=expiresAt||typeof window.AlexanderSheetsBodyLogs!=='function')return;
-    if(document.getElementById('modal')?.open)return;
-    const sheetId=bodySheetId, token=accessToken;
+  async function discoverBodySheet(token){
+    const params=new URLSearchParams({q:"trashed = false and 'me' in owners and mimeType = 'application/vnd.google-apps.spreadsheet' and name = 'Питание и тренировки'",fields:"nextPageToken,files(id,name)",pageSize:"100",spaces:"drive"});
+    const response=await fetch('https://www.googleapis.com/drive/v3/files?'+params,{headers:{Authorization:'Bearer '+token}});
+    if(!response.ok)throw Error('автопоиск недоступен (Google Drive '+response.status+'). Укажи источник в настройках.');
+    const data=await response.json();
+    if(data.nextPageToken||data.files?.length!==1)throw Error('журнал не найден однозначно. Укажи источник в настройках.');
+    const id=data.files[0].id;
+    if(!/^[\w-]{15,200}$/.test(id)||id===cfg.spreadsheetId||id===cfg.goalsSpreadsheetId)throw Error('неверный источник веса');
+    const result=await googleApi('/values/'+encodeURIComponent("'Вес'!A1:E1")+'?valueRenderOption=FORMATTED_VALUE',{},id);
+    if(JSON.stringify(result.values?.[0]?.slice(0,5))!==JSON.stringify(BODY_HEADERS))throw Error('не совпадают заголовки журнала веса');
+    if(token!==accessToken||!liveEnabled)return '';
+    if(bodySheetId)return bodySheetId;
+    try{localStorage.setItem(BODY_SHEET_KEY,id);}catch(_){}
+    bodySheetId=id;
+    if($('aosGoogleBody'))$('aosGoogleBody').value=id;
+    return id;
+  }
+  function refreshBody(force=false){
+    if(bodyRequest)return bodyRequest;
+    bodyRequest=performBodyRefresh(force).finally(()=>{bodyRequest=null;});
+    return bodyRequest;
+  }
+  async function performBodyRefresh(force=false) {
+    if(bodyBusy||!liveEnabled||!navigator.onLine||document.hidden||Date.now()>=expiresAt||typeof window.AlexanderSheetsBodyLogs!=='function')return;
+    const token=accessToken;
+    if(!bodySheetId){
+      if(!force&&Date.now()<bodyDiscoveryAfter)return;
+      bodyDiscoveryAfter=Date.now()+60000;
+      bodyStatus('Вес: ищем журнал в Google Drive…');
+      try{await discoverBodySheet(token);}catch(error){if(token===accessToken)bodyStatus('Вес: '+error.message);return;}
+      if(!bodySheetId||token!==accessToken||!liveEnabled)return;
+    }
+    const sheetId=bodySheetId;
     const stillCurrent=()=>bodySheetId===sheetId&&accessToken===token&&liveEnabled;
     const range=encodeURIComponent("'Вес'!A:E");
     const path='/values/'+range;
     const readRows=async()=>parseBodyRows((await googleApi(path+'?valueRenderOption=FORMATTED_VALUE',{},sheetId)).values||[]);
     bodyBusy=true;
+    bodyStatus('Вес: обновление…');
     try{
       let logs=await readRows();
       if(!stillCurrent())return;
@@ -513,7 +543,7 @@
     finally{bodyBusy=false;}
   }
   function queueBody(){
-    if(!bodySheetId||!liveEnabled)return;
+    if(!liveEnabled)return;
     clearTimeout(bodyTimer);bodyTimer=setTimeout(refreshBody,1000);
   }
   function saveBodySource(){
@@ -857,7 +887,7 @@
     $('aosGoogleBody').value=bodySheetId;
     bodyStatus(bodyMessage||(bodySheetId?'Вес: источник сохранён':'Вес: не подключён'));
     $('aosIncludePlan').checked = !!cfg.includePlan;
-    $('aosSyncSettings').open = !cfg.clientId || !cfg.spreadsheetId;
+    $('aosSyncSettings').open = !cfg.clientId || !cfg.spreadsheetId || !bodySheetId;
     $('aosSyncTools').open = false;
     updateDialogActions();
     if (!dialog.open) dialog.showModal();
@@ -956,7 +986,7 @@
       catch (e) { status(e.message,'error'); }
       finally { authorizing = false; status(statusNode.textContent,statusNode.dataset.kind); }
     });
-    $('aosSyncNow').addEventListener('click',async()=>{try{fromInputs();if(!liveEnabled)throw new Error('Сначала войди через Google.');refreshReadModels();refreshBody();await sync(true);}catch(e){status(e.message,'error');}});
+    $('aosSyncNow').addEventListener('click',async()=>{try{fromInputs();if(!liveEnabled)throw new Error('Сначала войди через Google.');refreshReadModels();await Promise.allSettled([refreshBody(true),sync(true)]);}catch(e){status(e.message,'error');}});
     $('aosResolveAccounts').addEventListener('click', () => {
       if (!accountConflict || !confirm('Заменить счета в Google Таблицах счетами с этого устройства? Текущие строки будут сохранены в резервной копии на устройстве.')) return;
       sync(true, false, accountConflict);
@@ -996,6 +1026,8 @@
     setInterval(auditRemote,60000);
     setInterval(queueSync,7000);
     setInterval(refreshBody,15000);
+    document.getElementById('modal')?.addEventListener('close',()=>queueBody());
+    bodyStatus(bodySheetId?'Вес: ожидает подключения Google':'Вес: журнал будет найден после входа Google');
     status('Настройки Google заполнены автоматически.');
     if (navigator.onLine) ensureGIS().catch(() => {});
   }

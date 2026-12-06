@@ -502,7 +502,9 @@
   // Weight journal sync: Google rows are canonical; unsynced local entries are retained.
   window.AlexanderSheetsBodyLogs = () => state.bodyLogs.map(log => ({...log}));
   window.AlexanderSheetsImportBodyLogs = rows => {
-    if (modal.open) return false;
+    const bodyProfileOpen=modal.open && modalTitle.textContent==='Параметры тела';
+    if (modal.open && !bodyProfileOpen) return false;
+    const updateWeightField=weight=>{const field=document.getElementById('aosCurrentBodyWeight');if(field)field.value=weight>0?String(weight).replace('.',','):'';};
     const key = log => String(log.date) + '|' + String(Number(log.weight));
     const remoteKeys = new Set(rows.map(key));
     const pending = state.bodyLogs.filter(log => !String(log.id).startsWith('sheets-weight:') && !remoteKeys.has(key(log)));
@@ -512,11 +514,12 @@
     });
     const logs = [...remote.slice().reverse(),...pending].sort((a,b)=>b.date.localeCompare(a.date));
     const weight = logs[0]?.weight || state.workoutProfile.weight;
-    if (JSON.stringify(logs) === JSON.stringify(state.bodyLogs) && weight === state.workoutProfile.weight) return true;
+    if (JSON.stringify(logs) === JSON.stringify(state.bodyLogs) && weight === state.workoutProfile.weight) {if(bodyProfileOpen)updateWeightField(logs[0]?.weight||0);return true;}
     const previous = state;
     state = {...state,bodyLogs:logs,workoutProfile:{...state.workoutProfile,weight},accounts:state.accounts.map(a=>({...a}))};
     if (!saveState({history:false,snapshot:false})) {state=previous;return false;}
-    if (currentScreen === 'growth') render();
+    if(bodyProfileOpen)updateWeightField(logs[0]?.weight||0);
+    else if (currentScreen === 'growth') render();
     return true;
   };
 
@@ -2878,7 +2881,7 @@
     const profile = state.workoutProfile || freshState().workoutProfile;
     openModal('Параметры тела', `
       <div class="form-grid"><div class="field"><label>Рост, см</label><input name="height" type="number" min="100" value="${profile.height || 177}"></div><div class="field"><label>Возраст</label><input name="age" type="number" min="1" value="${profile.age || 28}"></div></div>
-      <div class="field"><label>Текущий вес, кг</label><input type="text" readonly value="${Number(state.bodyLogs.slice().sort((a,b)=>b.date.localeCompare(a.date))[0]?.weight || profile.weight || 0)}"></div>
+      <div class="field"><label>Текущий вес, кг</label><input id="aosCurrentBodyWeight" type="text" readonly placeholder="Нет измерений" value="${String(state.bodyLogs.slice().sort((a,b)=>b.date.localeCompare(a.date))[0]?.weight || '').replace('.',',')}"></div>
       <div class="form-grid"><div class="field"><label>Стартовый вес, кг</label><input name="startWeight" type="number" min="30" step="0.1" value="${profile.startWeight || profile.weight || 89}"></div><div class="field"><label>Целевой вес, кг</label><input name="targetWeight" type="number" min="30" step="0.1" value="${profile.targetWeight || 82}"></div></div>
     `, form => { const data = Object.fromEntries(new FormData(form)); state.workoutProfile = { ...(state.workoutProfile || {}), height:Number(data.height||0), age:Number(data.age||0), startWeight:Number(data.startWeight||0), targetWeight:Number(data.targetWeight||0), weight: Number(state.workoutProfile?.weight || data.startWeight || 0), goal:'weight_loss', days:0, level:'none', equipment:'none', savedAt:new Date().toISOString() }; return true; });
   }
