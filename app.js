@@ -4961,7 +4961,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-emerald');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-goals');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
@@ -5204,13 +5204,11 @@ ${JSON.stringify(state, null, 2)}
     const tabs = [['accounts','Счета'],['operations','Операции'],['overview','Аналитика'],['obligations','Долги']];
     const content = {accounts:rAccounts,operations:rOperations,overview:rAnalytics,obligations:rDebts};
     app.innerHTML = rHead('Финансы','Управление счетами и денежными потоками') +
-      (financeTab === 'accounts' ? rCapitalCard(a,false) : '') + rSegments('a2-finance',tabs,financeTab) + content[financeTab](a);
+      rSegments('a2-finance',tabs,financeTab) + (financeTab === 'accounts' ? rCapitalCard(a,false) : '') + content[financeTab](a);
     $$('[data-a2-finance]').forEach(button => button.onclick = () => {
       if (financeTab === button.dataset.a2Finance) return;
       financeTab = button.dataset.a2Finance;
       renderRedesignFinance();
-      window.scrollTo({top:0,behavior:'instant'});
-      animateScreen();
     });
     $('#financeMonthPicker')?.addEventListener('change', event => { if (event.target.value) { financeSelectedMonth = event.target.value; renderRedesignFinance(); } });
     $('#a2Transfer')?.addEventListener('click', () => openHomeOperation('transfer'));
@@ -5323,10 +5321,22 @@ ${JSON.stringify(state, null, 2)}
     return state.accounts.find(account => account.name.trim().toLowerCase() === (wish ? 'желания' : 'фонд мечт'));
   }
 
+  function rWishBudget(items, fund) {
+    const priced = items.filter(item => Number.isFinite(Number(item.budget)) && Number(item.budget) > 0);
+    const total = sum(priced.map(item => Math.round(Number(item.budget) * 100))) / 100;
+    const missing = items.length - priced.length;
+    const balance = Number(fund?.balance);
+    return `<div class="a2-wish-budget">
+      <small>${missing ? 'Всего по желаниям с ценой' : 'Всего нужно на желания'} <strong>${money(total)}</strong></small>
+      ${priced.length && Number.isFinite(balance) ? `<small>Осталось накопить <strong>${money(Math.max(0,total-Math.max(0,balance)))}</strong></small>` : ''}
+      ${missing ? `<small>Без цены: ${missing}</small>` : ''}
+    </div>`;
+  }
+
   function renderRedesignGoals() {
     if (goalView === 'progress') goalView = 'goals';
     let goals = rAnnualGoals();
-    const navigation = rSegments('a2-goals',[['goals','Все цели 2027'],['wish','Желания'],['dream','Мечты'],['archive','Архив']],goalView);
+    const navigation = rSegments('a2-goals',[['goals','Все цели'],['wish','Желания'],['dream','Мечты'],['archive','Архив']],goalView);
     let body;
     if (goalView === 'goals') {
       goals = goals.filter(goal => goal.sourceId || !goal.deadline || goal.deadline.startsWith('2027'));
@@ -5358,17 +5368,17 @@ ${JSON.stringify(state, null, 2)}
       const wish = goalView === 'wish';
       const fund = rCoverFund(wish);
       const items = state.lifeMap.filter(item => item.status !== 'done' && item.type !== 'done' && rLifeKind(item) === goalView);
-      body = (wish || fund ? rCard(rValue(wish ? 'Фонд желаний' : 'Фонд мечт',fund ? money(fund.balance) : 'Счёт не найден',wish ? 'layers' : 'target') + (wish && fund ? '<small>Доступно для будущих покупок</small>' : ''),wish ? 'a2-fund a2-wish-fund' : 'a2-fund') : '') +
+      body = (wish || fund ? rCard(rValue(wish ? 'Фонд желаний' : 'Фонд мечт',fund ? money(fund.balance) : 'Счёт не найден',wish ? 'layers' : 'target') + (wish ? (fund ? '<small>Доступно для будущих покупок</small>' : '') + rWishBudget(items,fund) : ''),wish ? 'a2-fund a2-wish-fund' : 'a2-fund') : '') +
         rHeading(wish ? 'Мои желания' : 'Мои мечты',rBadge(String(items.length))) +
         (rLifeRows(items,fund?.balance) || rEmpty(wish ? 'Желаний пока нет' : 'Мечтаний пока нет')) + rButton('a2AddLife',wish ? 'Добавить желание' : 'Добавить мечту');
     }
-    app.innerHTML = rHead(goalView === 'goals' ? 'Цели 2027' : 'Цели',goalView === 'goals' ? 'Все ключевые цели на год: финансы, карьера, здоровье, развитие, путешествия и личные проекты' : 'Ключевые цели, желания и мечты на 2027 год') + navigation + body;
+    const annualSubtitle = 'Все ключевые цели на год: финансы, карьера, здоровье, развитие, путешествия и личные проекты';
+    const subtitle = goalView === 'goals' ? annualSubtitle : 'Ключевые цели, желания и мечты на 2027 год';
+    app.innerHTML = `<div class="a2-heading a2-goals-heading"><h1>${goalView === 'goals' ? 'Цели 2027' : 'Цели'}</h1><p>${subtitle}</p><p class="a2-goals-heading-size" aria-hidden="true">${annualSubtitle}</p></div>` + navigation + body;
     $$('[data-a2-goals]').forEach(button => button.onclick = () => {
       if (goalView === button.dataset.a2Goals) return;
       goalView = button.dataset.a2Goals;
       renderRedesignGoals();
-      window.scrollTo({top:0,behavior:'instant'});
-      animateScreen();
     });
     $$('[data-a2-goal-filter]').forEach(button => button.onclick = () => { redesign.goalFilter = button.dataset.a2GoalFilter; renderRedesignGoals(); });
     $$('[data-a2-archive]').forEach(button => button.onclick = () => { redesign.archive = button.dataset.a2Archive; renderRedesignGoals(); });
