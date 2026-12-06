@@ -4997,7 +4997,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-goal-sync');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-sync-verified');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
