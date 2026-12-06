@@ -39,7 +39,7 @@ body.a2-redesign {
 }
 .a2-redesign .topbar-brand {display:flex;align-items:center;gap:10px;min-width:0;margin-right:auto;background:none;border:0;padding:0;text-align:left;color:inherit}
 .a2-redesign .brand-mark {width:33px;height:33px;display:grid;place-items:center;background:none;border:0;box-shadow:none;flex:none}
-.a2-redesign .brand-mark img,.a2-redesign .splash-logo {width:100%;height:auto;filter:hue-rotate(62deg) saturate(1.5) drop-shadow(0 0 8px #0df6a34a)}
+.a2-redesign .brand-mark img,.a2-redesign .splash-logo {width:100%;height:auto;filter:drop-shadow(0 0 8px #0df6a34a)}
 .a2-redesign .splash-logo {width:58px}
 .a2-redesign .brand-line {font-size:clamp(16px,4.5vw,24px);font-weight:750;white-space:nowrap;color:#f2fff9;letter-spacing:-.035em}
 .a2-redesign .a2-notifications {display:grid;place-items:center;flex:none;color:#f3fcf8;background:none;border:0;width:32px;height:38px;padding:4px}
@@ -321,7 +321,7 @@ body.a2-redesign:is([data-screen="finance"],[data-screen="growth"]) .topbar .top
   background:linear-gradient(140deg,#104b37,var(--a2-deep))!important;
   border-color:var(--a2-outline)!important;color:var(--a2-accent)!important;
 }
-.a2-redesign .settings-avatar img {filter:hue-rotate(62deg) saturate(1.5)}
+
 .a2-redesign :is(.settings-row b,.ios-heading-icon,.link-btn,.positive,.ios-positive) {color:var(--a2-accent)!important}
 .a2-redesign :is(.danger,.danger-soft,.negative,.ios-negative,.settings-row.danger b) {color:#ff858d!important}
 .a2-redesign :is(.btn.primary,.ios-cta,.aos152-save,.a2-primary,.settings-row.featured .settings-icon,.a2-segments button[aria-pressed="true"],.ios-segments button[aria-pressed="true"],.aos-sync-panel button.action,#aosSyncLogin) {
