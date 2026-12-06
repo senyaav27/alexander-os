@@ -4961,7 +4961,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-goals');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-home-reference');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
@@ -5039,7 +5039,7 @@ ${JSON.stringify(state, null, 2)}
 
   function rCapitalCard(analytics, onHome) {
     const net = onHome && redesign.capital === 'net';
-    return rCard(`<div class="a2-capital-head"><b>${onHome ? 'Капитал' : 'Общий капитал'}</b>${onHome ? rSegments('a2-capital', [['net','Чистый'],['gross','Общий']], redesign.capital) : rIcon('chart')}</div>
+    return rCard(`<div class="a2-capital-head"><b>${onHome ? 'Капитал <button class="a2-home-info" id="a2CapitalInfo" type="button" aria-label="Как рассчитывается капитал">i</button>' : 'Общий капитал'}</b>${onHome ? rSegments('a2-capital', [['net','Чистый'],['gross','Общий']], redesign.capital) : rIcon('chart')}</div>
       <strong class="a2-total">${money(net ? analytics.capital : analytics.assets)}</strong>${rLine(rCapitalHistory(), net ? 'capital' : 'assets')}`,'a2-capital');
   }
 
@@ -5054,7 +5054,7 @@ ${JSON.stringify(state, null, 2)}
     const reserve = rPercent(a.cushion, reserveTarget);
     const next = state.goals.filter(goal => !rIsCushionGoal(goal) && !rGoalDone(goal) && goal.deadline && goal.deadline >= todayISO()).sort((x,y) => x.deadline.localeCompare(y.deadline))[0];
     app.innerHTML = `<div class="a2-dashboard">
-      <section class="a2-available"><div class="a2-orbit" aria-hidden="true"></div>${rIcon('wallet')}<p>Доступные деньги</p><strong>${money(a.freeBalance)}</strong><button id="a2AddOperation" class="a2-primary a2-add-operation" type="button" aria-label="Добавить операцию">${uiIcon('plus')}<span>Добавить операцию</span></button></section>
+      <section class="a2-available"><svg class="a2-orbit" viewBox="0 0 300 300" aria-hidden="true" focusable="false"><defs><linearGradient id="a2-orbit-track" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#28453e"/><stop offset=".62" stop-color="#15352c"/><stop offset="1" stop-color="#04100c" stop-opacity="0"/></linearGradient><linearGradient id="a2-orbit-light" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#063b27" stop-opacity=".18"/><stop offset=".28" stop-color="#00ab61"/><stop offset=".75" stop-color="#00f395"/><stop offset="1" stop-color="#75ffcb"/></linearGradient><radialGradient id="a2-orbit-center"><stop stop-color="#031410" stop-opacity=".92"/><stop offset="1" stop-color="#020b09" stop-opacity=".87"/></radialGradient></defs><circle cx="150" cy="150" r="138" fill="url(#a2-orbit-center)" stroke="url(#a2-orbit-track)" stroke-width="11"/><path class="a2-orbit-arc" d="M 48 243 A 138 138 0 0 1 185 16.5" fill="none" stroke="url(#a2-orbit-light)" stroke-width="11" stroke-linecap="round"/><circle class="a2-orbit-dot" cx="185" cy="16.5" r="6.6" fill="#9dffda"/></svg>${rIcon('wallet')}<p>Доступные деньги <button class="a2-home-info" id="a2AvailableInfo" type="button" aria-label="Как рассчитываются доступные деньги">i</button></p><strong>${money(a.freeBalance)}</strong><button id="a2AddOperation" class="a2-primary a2-add-operation" type="button" aria-label="Добавить операцию">${uiIcon('plus')}</button></section>
       ${rCapitalCard(a,true)}
       <div class="a2-two">${rCard(rValue('Доход за месяц',money(a.monthIncome),'layers'))}${rCard(rValue('Расходы сегодня',money(a.todayExpense),'wallet'))}</div>
       ${rCard(rHeading('Расходы за неделю',`<strong>${money(a.weekExpense)}</strong>`) + `<div class="a2-bars">${week.map(d => `<div class="${d.today ? 'today' : ''}"><small>${d.value === null ? '' : shortMoney(d.value)}</small><span style="--size:${(d.value || 0)/max*100}%"></span><small>${d.label}</small></div>`).join('')}</div>`)}
@@ -5062,6 +5062,8 @@ ${JSON.stringify(state, null, 2)}
       ${next ? rRow(rIcon('target'),`<small>Ближайшая цель</small><strong>${esc(next.title)}</strong>`,uiIcon('arrow'), 'id="a2NearestGoal"') : ''}
       </div>`;
     $('#a2AddOperation').onclick = () => openHomeOperation('expense');
+    $('#a2AvailableInfo').onclick = () => openModal('Доступные деньги','<p>Ликвидные средства за вычетом ликвидного резерва и предстоящих платежей.</p>',null,{hideActions:true});
+    $('#a2CapitalInfo').onclick = () => openModal('Капитал','<p>Общий капитал - сумма остатков на счетах. Чистый капитал - общий капитал за вычетом задолженности.</p>',null,{hideActions:true});
     $('#a2NearestGoal')?.addEventListener('click', () => openGoalModal(next));
     $$('[data-a2-capital]').forEach(button => button.onclick = () => { redesign.capital = button.dataset.a2Capital; renderRedesignHome(); });
   }
