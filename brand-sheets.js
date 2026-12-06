@@ -431,7 +431,16 @@
   const BODY_SHEET_KEY = 'aos_body_sheet_id_v1';
   const BODY_HEADERS = ['Дата','Вес, кг','Изменение к прошлому, кг','Изменение от старта, кг','Комментарий'];
   let bodySheetId = '';
-  try { bodySheetId = localStorage.getItem(BODY_SHEET_KEY) || ''; } catch (_) {}
+  try {
+    bodySheetId = localStorage.getItem(BODY_SHEET_KEY) || '';
+    // A one-time private setup link uses a fragment, never a server query or repository constant.
+    const setupId = /^#body-sheet=([\w-]{15,200})$/.exec(location.hash)?.[1];
+    if(setupId&&setupId!==cfg.spreadsheetId&&setupId!==cfg.goalsSpreadsheetId){
+      localStorage.setItem(BODY_SHEET_KEY,setupId);
+      bodySheetId=setupId;
+      history.replaceState(history.state,'',location.pathname+location.search);
+    }
+  } catch (_) {}
   let bodyBusy = false, bodyTimer = 0, bodyMessage = '';
   function bodyStatus(message) {
     bodyMessage=message;
