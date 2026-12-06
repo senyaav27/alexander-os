@@ -4997,7 +4997,7 @@ ${JSON.stringify(state, null, 2)}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-sync-verified');
+        const registration = await navigator.serviceWorker.register('./sw.js?v=2.0-compact');
         await registration.update();
         checkTaskReminders();
       } catch (error) { console.error(error); }
@@ -5030,6 +5030,15 @@ ${JSON.stringify(state, null, 2)}
     forecast: '3'
   };
   const esc = escapeHtml;
+  // Compact previews only. Full source text remains in the detail view and Sheets.
+  function rCompactText(value,limit=55) {
+    const text=String(value??'').replace(/\s+/gu,' ').trim();
+    if(text.length<=limit)return text;
+    const prefix=text.slice(0,limit-1);
+    const boundary=prefix.lastIndexOf(' ');
+    return (boundary>limit*.55?prefix.slice(0,boundary):prefix).replace(/[ ,;:.]+$/u,'')+'…';
+  }
+  const rPreview = (value,limit=55) => esc(rCompactText(value,limit));
   const rIcon = (name, label = '') => '<span class="a2-tile" aria-hidden="true">' + uiIcon(name) + label + '</span>';
   const rEmpty = text => '<p class="a2-empty">' + esc(text) + '</p>';
   const rCard = (content, css = '') => '<section class="a2-card ' + css + '">' + content + '</section>';
@@ -5209,7 +5218,7 @@ ${JSON.stringify(state, null, 2)}
     const forecast = a.isCurrentMonth && completeWeeks >= 2 && a.monthIncome > 0 && a.monthExpense > 0 ? a.monthIncome - a.projectedExpense : null;
     return rPeriod(a) + rCard(rHeading('Расходы по категориям') + (categories.length ? `<div class="a2-categories"><div class="a2-donut" style="--slices:${gradients.join(',')}"><strong>${money(a.monthExpense)}</strong><small>Всего расходов</small></div><ul>${categories.map((row,i) => `<li><i style="background:${colors[i % colors.length]}"></i><span>${esc(row.label)}</span><b>${money(row.amount)}</b><small>${rPercent(row.amount,a.monthExpense)}%</small></li>`).join('')}</ul></div>` : rEmpty('Расходов за этот период нет'))) +
       rCard(rHeading('Доходы и расходы','<small class="a2-chart-legend">● Доходы · Расходы</small>') + rFlowChart(bins)) +
-      `<div class="a2-two">${rCard('<h2>Сравнение</h2><small>с предыдущим периодом</small>' + compare)}${rCard('<h2>Прогноз накоплений</h2>' + (forecast === null ? rEmpty('Недостаточно данных') : `<strong>${signedMoney(forecast)}</strong><small>К концу месяца при текущем темпе расходов</small>`))}</div>`;
+      `<div class="a2-two">${rCard('<h2>Сравнение</h2><small>с предыдущим периодом</small>' + compare)}${rCard('<h2>Прогноз накоплений</h2>' + (forecast === null ? rEmpty('Недостаточно данных') : `<strong>${signedMoney(forecast)}</strong><small>К концу месяца</small>`))}</div>`;
   }
 
   function rFlowChart(bins) {
@@ -5246,7 +5255,7 @@ ${JSON.stringify(state, null, 2)}
     const a = getFinanceAnalytics(financeSelectedMonth);
     const tabs = [['accounts','Счета'],['operations','Операции'],['overview','Аналитика'],['obligations','Долги']];
     const content = {accounts:rAccounts,operations:rOperations,overview:rAnalytics,obligations:rDebts};
-    app.innerHTML = rHead('Финансы','Управление счетами и денежными потоками') +
+    app.innerHTML = rHead('Финансы','Счета, операции и долги') +
       (financeTab === 'accounts' ? rCapitalCard(a,false) : '') + rSegments('a2-finance',tabs,financeTab) + content[financeTab](a);
     $$('[data-a2-finance]').forEach(button => button.onclick = () => {
       if (financeTab === button.dataset.a2Finance) return;
@@ -5310,12 +5319,32 @@ ${JSON.stringify(state, null, 2)}
     return [...goals,...state.goals.filter(goal => !matched.has(goal.id) && (!goal.deadline || goal.deadline.startsWith('2027') || rGoalDone(goal)))];
   }
 
+  function rGoalDescription(goal) {
+    const key=rGoalKey(goal.title);
+    const source=[goal.description,goal.plan,goal.criteria].filter(Boolean).join(' ');
+    // Short, source-backed labels for the approved annual goals.
+    if(key==='финансовыйрост' && /250\s*000/u.test(source)) return '250 000 ₽ чистыми в месяц';
+    if(key==='развитиеsenyamarketing' && /клиент/u.test(source) && /прибыл/u.test(source)) return 'Стабильный поток клиентов и прибыль';
+    if(key==='финансоваяподушка') return 'Финансовый резерв';
+    if(key==='здоровьеифизическаяформа' && /2-3 раза в неделю/u.test(source)) return 'Тренировки 2-3 раза в неделю';
+    if(key==='активныепутешествия' && /бюджет/u.test(source)) return 'Поездки в рамках бюджета';
+    if(key==='созданиеиразвитиесобственныхпродуктов' && /RIFT/u.test(source) && /новый продукт|новые продукты/u.test(source)) return 'Развитие RIFT и новый продукт';
+    if(key==='инвестированиеинакоплениекапитала' && /инвест/u.test(source)) return 'Регулярные инвестиции';
+    if(key==='профессиональноеразвитиемаркетингиии' && /2 профильных курса/u.test(source) && /3 практических решения/u.test(source)) return '2 курса и 3 практических решения';
+    if(key==='личнаяжизньикачествожизни' && /семье/u.test(source)) return 'Семья, друзья и отдых';
+    return rCompactText(goal.criteria || goal.description || goal.nextAction || '',55);
+  }
+
   function rGoalRows(goals) {
     return goals.map((goal,i) => {
       const {current,percent,target,unit} = rGoalProgress(goal);
       const direction = goal.direction || goal.category || (goal.unit === '₽' || rIsCushionGoal(goal) || goal.autoSource === 'capital' || goal.autoSource === 'monthlyIncome' ? 'Финансы' : '');
-      const measured = percent !== null ? rAmount(current,unit) + ' из ' + rAmount(target,unit) : esc(goal.criteria || 'Прогресс не указан');
-      return rRow(rIcon(rIsCushionGoal(goal) ? 'layers' : direction === 'Финансы' ? 'trend' : 'target'), `<strong>${esc(goal.title)}</strong><small>${esc([direction,rGoalDone(goal) ? 'Завершено' : goal.status ? lifeStatusText(goal.status) : '',goal.deadline ? dateText(goal.deadline) : ''].filter(Boolean).join(' · '))}</small>${rProgress(percent)}<small>${measured}</small>`,`<b class="a2-green">${percent === null ? '' : percent + '%'}</b>${uiIcon('arrow')}`,`data-a2-goal="${i}"`);
+      const meta=[direction,rGoalDone(goal) ? 'Завершено' : goal.status ? lifeStatusText(goal.status) : '',goal.deadline ? dateText(goal.deadline) : ''].filter(Boolean).join(' · ');
+      const brief=rGoalDescription(goal);
+      const measured = percent !== null ? rAmount(current,unit) + ' из ' + rAmount(target,unit) : '';
+      const description=percent===null ? brief || meta : meta;
+      return rRow(rIcon(rIsCushionGoal(goal) ? 'layers' : direction === 'Финансы' ? 'trend' : 'target'), `<strong>${esc(goal.title)}</strong>${description ? `<small class="a2-card-description">${rPreview(description)}</small>` : ''}${rProgress(percent)}${measured ? `<small class="a2-card-metric">${measured}</small>` : ''}`,`<b class="a2-green">${percent === null ? '' : percent + '%'}</b>${uiIcon('arrow')}`,`data-a2-goal="${i}"`);
+
     }).join('');
   }
 
@@ -5355,7 +5384,7 @@ ${JSON.stringify(state, null, 2)}
       const amount = valid && item.savedAmount !== undefined && item.savedAmount !== '' && Number(item.savedAmount) >= 0 ? Number(item.savedAmount) : null;
       const percent = amount === null ? null : rPercent(amount,Number(item.budget));
       const detail = archive ? (item.completedAt ? dateText(item.completedAt.slice(0,10)) : 'Дата завершения не указана')
-        : [item.budget > 0 ? 'Целевая стоимость: ' + money(item.budget) : 'Стоимость не указана',rLifeKind(item) === 'dream' && item.priority ? 'Приоритет: ' + ({high:'Высокий',medium:'Средний',low:'Низкий'}[item.priority] || item.priority) : ''].filter(Boolean).join(' · ');
+        : [item.budget > 0 ? 'Стоимость: ' + money(item.budget) : 'Стоимость не указана',rLifeKind(item) === 'dream' && item.priority ? 'Приоритет: ' + ({high:'Высокий',medium:'Средний',low:'Низкий'}[item.priority] || item.priority) : ''].filter(Boolean).join(' · ');
       return rRow(rLifeThumb(item,rLifeKind(item) === 'wish' ? 'gift' : 'target'),`<strong>${esc(item.title)}</strong><small>${esc(detail)}</small>${rProgress(percent)}${percent === null || archive ? '' : `<small>Накоплено: ${money(amount)} · Осталось: ${money(Math.max(0,item.budget-amount))}</small>`}`,`<b class="a2-green">${archive ? '✓' : percent === null ? '' : percent + '%'}</b>${uiIcon('arrow')}`,`data-a2-life="${esc(item.id)}"`);
     }).join('');
   }
@@ -5391,7 +5420,7 @@ ${JSON.stringify(state, null, 2)}
       const financial = goal => goal.unit === '₽' || rIsCushionGoal(goal) || goal.autoSource === 'capital' || goal.autoSource === 'monthlyIncome' || /финансов|капитал|инвестици/i.test(goal.title);
       goals = goals.filter(goal => ({all:true,finance:financial(goal),personal:!financial(goal),done:rGoalDone(goal)})[redesign.goalFilter]);
       body = filters + `<div class="a2-stats">${stats.map(([label,value,icon]) => rCard(rValue(label,value,icon))).join('')}</div>` +
-        (!model?.goals ? rEmpty('Для загрузки списка «Цели 2027» нужна синхронизация с Google') : model.goalsError ? rEmpty('Показан последний сохранённый список целей') : '') +
+        (!model?.goals ? rEmpty('Подключи Google для загрузки целей') : model.goalsError ? rEmpty('Сохранённый список целей') : '') +
         (rGoalRows(goals) || rEmpty('Целей в этом разделе нет')) + rButton('a2AddGoal','Добавить цель');
     } else if (goalView === 'archive') {
       const completed = [...state.lifeMap.filter(item => item.status === 'done' || item.type === 'done').map(item => ({...item,kind:rLifeKind(item)})),
@@ -5411,12 +5440,12 @@ ${JSON.stringify(state, null, 2)}
       const wish = goalView === 'wish';
       const fund = rCoverFund(wish);
       const items = state.lifeMap.filter(item => item.status !== 'done' && item.type !== 'done' && rLifeKind(item) === goalView);
-      body = (wish || fund ? rCard(rValue(wish ? 'Фонд желаний' : 'Фонд мечт',fund ? money(fund.balance) : 'Счёт не найден',wish ? 'layers' : 'target') + (wish ? (fund ? '<small>Доступно для будущих покупок</small>' : '') + rWishBudget(items,fund) : ''),wish ? 'a2-fund a2-wish-fund' : 'a2-fund') : '') +
+      body = (wish || fund ? rCard(rValue(wish ? 'Фонд желаний' : 'Фонд мечт',fund ? money(fund.balance) : 'Счёт не найден',wish ? 'layers' : 'target') + (wish ? (fund ? '<small>Доступно для покупок</small>' : '') + rWishBudget(items,fund) : ''),wish ? 'a2-fund a2-wish-fund' : 'a2-fund') : '') +
         rHeading(wish ? 'Мои желания' : 'Мои мечты',rBadge(String(items.length))) +
         (rLifeRows(items,fund?.balance) || rEmpty(wish ? 'Желаний пока нет' : 'Мечтаний пока нет')) + rButton('a2AddLife',wish ? 'Добавить желание' : 'Добавить мечту');
     }
-    const annualSubtitle = 'Все ключевые цели на год: финансы, карьера, здоровье, развитие, путешествия и личные проекты';
-    const subtitle = goalView === 'goals' ? annualSubtitle : 'Ключевые цели, желания и мечты на 2027 год';
+    const annualSubtitle = 'Личные и финансовые цели';
+    const subtitle = goalView === 'goals' ? annualSubtitle : 'Цели, желания и мечты';
     app.innerHTML = `<div class="a2-heading a2-goals-heading"><h1>${goalView === 'goals' ? 'Цели 2027' : 'Цели'}</h1><p>${subtitle}</p><p class="a2-goals-heading-size" aria-hidden="true">${annualSubtitle}</p></div>` + navigation + body;
     $$('[data-a2-goals]').forEach(button => button.onclick = () => {
       if (goalView === button.dataset.a2Goals) return;
@@ -5450,18 +5479,19 @@ ${JSON.stringify(state, null, 2)}
     const recommendations = rows.filter(row => row.recommendation);
     const next = recommendations.find(row => /^(высокий|критический|p0|p1)$/i.test(row.priority) && !/закрыто|выполнено/i.test(row.status));
     const forecasts = rows.filter(row => /прогноз/i.test(row.direction) && new RegExp('^' + redesign.forecast + '\\s*мес').test(row.period));
-    app.innerHTML = rHead('AI-ассистент','Анализ, рекомендации и сценарии для твоих целей') +
-      rCard(`${rIcon('spark') }<div>${rBadge('Инсайт дня')}${recent ? `<button type="button" class="a2-insight-link" data-a2-ai="${esc(recent.id)}"><strong>${esc(recent.conclusion || recent.fact)}</strong>${uiIcon('arrow')}</button><small>${esc(rAiDate(recent.checkedAt))}</small>${data?.aiError ? '<small> · Сохранённый результат</small>' : ''}` : rEmpty('Подтверждённых результатов пока нет')}</div>`,'a2-insight') +
-      rCard(rHeading('Рекомендации') + (recommendations.length ? recommendations.map(row => rRow(rIcon('trend'),`<strong class="a2-ai-excerpt">${esc(row.recommendation)}</strong><small>${esc(row.specialist)} · ${esc(rAiDate(row.checkedAt))}</small>`,uiIcon('arrow'),`data-a2-ai="${esc(row.id)}"`)).join('') : rEmpty('Рекомендаций пока нет'))) +
-      rCard(rHeading('Прогноз',rSegments('a2-forecast',[['1','1 мес.'],['3','3 мес.'],['12','12 мес.']],redesign.forecast,'a2-subsegments')) + '<small>Капитал</small>' + (forecasts.length ? `<p>${esc(forecasts[0].conclusion || forecasts[0].fact)}</p><small>${esc(rAiDate(forecasts[0].checkedAt))}</small>` : rEmpty('Нет подтверждённого прогноза за этот период'))) +
-      rCard(`<h2>${uiIcon('target')} Следующий шаг</h2>${next ? `<p>${esc(next.recommendation)}</p>` : rEmpty('Приоритетный шаг пока не определён')}`);
+    app.innerHTML = rHead('AI-ассистент','Анализ и рекомендации') +
+      rCard(`${rIcon('spark') }<div>${rBadge('Инсайт дня')}${recent ? `<button type="button" class="a2-insight-link" data-a2-ai="${esc(recent.id)}"><strong>${rPreview(recent.conclusion || recent.fact,75)}</strong>${uiIcon('arrow')}</button><small>${esc(rAiDate(recent.checkedAt))}</small>${data?.aiError ? '<small> · Сохранённый результат</small>' : ''}` : rEmpty('Подтверждённых результатов пока нет')}</div>`,'a2-insight') +
+      rCard(rHeading('Рекомендации') + (recommendations.length ? recommendations.map(row => rRow(rIcon('trend'),`<strong class="a2-ai-excerpt">${rPreview(row.recommendation,65)}</strong><small>${esc(row.specialist)} · ${esc(rAiDate(row.checkedAt))}</small>`,uiIcon('arrow'),`data-a2-ai="${esc(row.id)}"`)).join('') : rEmpty('Рекомендаций пока нет'))) +
+      rCard(rHeading('Прогноз',rSegments('a2-forecast',[['1','1 мес.'],['3','3 мес.'],['12','12 мес.']],redesign.forecast,'a2-subsegments')) + '<small>Капитал</small>' + (forecasts.length ? `<button type="button" class="a2-compact-detail" data-a2-ai="${esc(forecasts[0].id)}" data-ai-detail="forecast">${rPreview(forecasts[0].conclusion || forecasts[0].fact,75)}${uiIcon('arrow')}</button><small>${esc(rAiDate(forecasts[0].checkedAt))}</small>` : rEmpty('Нет прогноза'))) +
+      rCard(`<h2>${uiIcon('target')} Следующий шаг</h2>${next ? `<button type="button" class="a2-compact-detail" data-a2-ai="${esc(next.id)}">${rPreview(next.recommendation,65)}${uiIcon('arrow')}</button>` : rEmpty('Нет приоритетного шага')}`);
     $$('[data-a2-forecast]').forEach(button => button.onclick = () => { redesign.forecast = button.dataset.a2Forecast; renderRedesignAssistant(); });
     $$('[data-a2-ai]').forEach(button => button.onclick = () => {
       const row = rows.find(item => item.id === button.dataset.a2Ai);
       if (row) {
         const insight = button.classList.contains('a2-insight-link');
-        const details = insight ? row.conclusion : row.recommendation;
-        openModal(insight ? 'Инсайт дня' : 'Рекомендация',`<div class="a2-ai-details">${details && details !== row.fact ? `<p>${esc(details)}</p>` : ''}<p>${esc(row.fact)}</p><small>${esc(row.specialist)} · ${esc(rAiDate(row.checkedAt))}</small></div>`,null,{hideActions:true});
+        const forecast = button.dataset.aiDetail === 'forecast';
+        const details = insight || forecast ? row.conclusion : row.recommendation;
+        openModal(forecast ? 'Прогноз' : insight ? 'Инсайт дня' : 'Рекомендация',`<div class="a2-ai-details">${details && details !== row.fact ? `<p>${esc(details)}</p>` : ''}<p>${esc(row.fact)}</p><small>${esc(row.specialist)} · ${esc(rAiDate(row.checkedAt))}</small></div>`,null,{hideActions:true});
       }
     });
   }
