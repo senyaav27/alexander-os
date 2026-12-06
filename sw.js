@@ -1,8 +1,8 @@
-const CACHE = 'alexander-os-redesign-2-0-9';
+const CACHE = 'alexander-os-redesign-2-0-10';
 const ASSETS = [
   './',
   './index.html',
-  './redesign.css?v=2.0.5',
+  './redesign.css?v=2.0.6',
   './assets/redesign/europe.webp',
   './assets/redesign/gift.webp',
   './assets/redesign/macbook.webp',
